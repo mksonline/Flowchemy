@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    Central package management: every package version lives here, so a security patch is a one-line change.
+    Before adding a package: check the licence of that exact version (docs/SECURITY.md)
+    and add a row to docs/DECISIONS.md → Packages.
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- <PackageVersion Include="Package.Name" Version="x.y.z" /> -->
+  </ItemGroup>
+</Project>

@@ -1,0 +1,51 @@
+# Conventions
+
+`.editorconfig` and the analyzers enforce style at build time (`Directory.Build.props`): if it builds, the style is right. This file covers what tooling can't check.
+
+## C#
+- Nullable on; warnings are errors; file-scoped namespaces; one public type per file; folder = namespace.
+- `sealed` unless designed for inheritance; records for immutable data and DTOs; `required`/`init` for mandatory data.
+- Async all the way: `Async` suffix; `CancellationToken cancellationToken` as the last parameter and passed on; never `.Result` or `.Wait()`.
+- Constructor injection for services. Widgets are the exception: they get services from the run context.
+- Time through `TimeProvider`; security-relevant randomness through `RandomNumberGenerator`.
+- Logging through `ILogger` message templates (`"Saved project {ProjectId}"`), not string interpolation; `[LoggerMessage]` for hot paths.
+- Exceptions for unexpected failures; `WidgetException` or validation results for expected, user-fixable ones. Messages say what happened and what to do next.
+- Cross-platform: `Path.Join`; no hard-coded `\` or `/`; invariant culture for machine-readable text; `"\n"` in text we generate.
+
+## Naming
+- Projects and namespaces: `Flowchemy.<Area>[.<Sub>]`. Widgets: `<Name>Widget` with type id `flowchemy.<kebab-name>`. Tests: `<Class>Tests` with methods `Method_Scenario_ExpectedResult`.
+- Workflow JSON uses camelCase keys and lowercase kebab ids.
+
+## XML documentation (DV4)
+- Every public type and member: `<summary>` (what and why, one or two sentences), plus `<param>`, `<returns>` and `<exception>` where relevant.
+- SDK types used by widget authors get an `<example>` once they're stable.
+- Write for readers of the generated docs (widget authors and contributors), not for the compiler.
+
+## Tests and coverage (DV5)
+- Kinds: unit (Core, Engine, Widgets, Infrastructure), component (bUnit), integration and security (`WebApplicationFactory`), architecture (dependency rules).
+- Coverage gates (line / branch), enforced by `scripts/check.cs` and CI. The owner tunes them here:
+
+| Area | Line | Branch |
+|---|---|---|
+| Core, Engine, Widgets | 95% | 90% |
+| Infrastructure | 90% | 85% |
+| Web, Web.Client | 80% | 70% |
+| Whole solution | 90% | 85% |
+
+- Exclusions only with `[ExcludeFromCodeCoverage(Justification = "…")]`, for generated or bootstrap code.
+
+## Dependencies
+- Versions live in `Directory.Packages.props` (central package management); project files never specify versions.
+- Prefer the BCL and `Microsoft.Extensions.*`. Every new package needs a licence check (`docs/SECURITY.md`), a row in `docs/DECISIONS.md` → Packages, and the owner's OK.
+
+## UI
+- MudBlazor components and the shared theme; styles in `.razor.css`; JavaScript interop only in the canvas module.
+- Every interactive element is labelled and reachable by keyboard.
+
+## Git
+- One branch per iteration: `iteration/<N>-<slug>`; merged to `main` by pull request at close; tagged `iteration-<N>`.
+- Conventional Commits: `feat(widgets): add document loader`, `fix(engine): …`, `refactor: …`, `docs: …`, `test: …`, `chore: …`. At least one commit per milestone.
+- Never commit secrets, local databases or `App_Data`.
+
+## Tool output (P13)
+- Build with `dotnet build Flowchemy.slnx -v q`. While iterating, run only the affected test project with a filter. Run the full suite once at the end with `scripts/check.cs`, which prints only failures, totals and coverage per area.

@@ -1,0 +1,38 @@
+# Flowchemy
+
+Visual AI workflows on a pure .NET stack: drag widgets onto a canvas, link them, run them, and get documents, decks and data.
+
+Flowchemy is an open-source, Flowise-style workflow builder built with .NET 10 and Blazor. Drop **widgets** (document loaders, prompt templates, LLMs, outputs…) onto a canvas, connect them, set their properties and run the chain. It runs on Windows, macOS, Linux or Docker, on your own machine or in the cloud, and works with local models (Ollama) as well as hosted ones.
+
+**Status:** pre-alpha. Iteration 1 (foundation and "Hello World") is in progress; see [docs/iteration](docs/iteration/README.md).
+
+## Principles
+Extensible by design (new widgets without touching the core) · secure by default · sovereign AI (local LLMs, no telemetry) · human-readable import/export · cross-platform · small, well-tested code. Full list: [docs/PRINCIPLES.md](docs/PRINCIPLES.md).
+
+## Quick start
+Available at the end of Iteration 1:
+```bash
+docker compose up --build                  # then open http://localhost:8080
+# or, with the .NET 10 SDK:
+dotnet run --project src/Flowchemy.Web
+```
+Optional: [Ollama](https://ollama.com) for local models.
+
+## Documentation
+| Doc | What's in it |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | layers, contracts, extension points |
+| [Widget guide](docs/WIDGET_GUIDE.md) | how to build your own widget |
+| [Workflow file format](docs/WORKFLOW_FORMAT.md) | import/export JSON and issue codes |
+| [Security](docs/SECURITY.md) | security baseline, reporting vulnerabilities, licence policy |
+| [Conventions](docs/CONVENTIONS.md) | code, tests, coverage, git |
+| [Decisions](docs/DECISIONS.md) · [Roadmap](docs/ROADMAP.md) | why things are as they are, and what's next |
+| [Playbook](docs/PLAYBOOK.md) | how this repo is developed with Claude Code |
+
+## Contributing
+Widgets are the easiest way in: see the [widget guide](docs/WIDGET_GUIDE.md). A full contributing guide arrives with Iteration 1.
+
+## Licence
+To be decided before the first release (DEC-012).
+
+Flowchemy's user experience is inspired by [Flowise](https://github.com/FlowiseAI/Flowise) (Apache-2.0). No Flowise code or assets are used.

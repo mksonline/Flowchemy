@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "DOTNET_NOLOGO": "1"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(dotnet build *)",
+      "Bash(dotnet test *)",
+      "Bash(dotnet restore *)",
+      "Bash(dotnet format *)",
+      "Bash(dotnet run *)",
+      "Bash(dotnet list *)",
+      "Bash(dotnet new *)",
+      "Bash(dotnet sln *)",
+      "Bash(dotnet add * reference *)",
+      "Bash(dotnet ef *)",
+      "Bash(dotnet tool restore *)",
+      "Bash(dotnet tool run *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git switch *)",
+      "Bash(git checkout -b *)",
+      "Bash(git tag *)",
+      "Bash(docker build *)",
+      "Bash(docker compose build *)",
+      "Bash(date *)",
+      "WebFetch(domain:learn.microsoft.com)",
+      "WebFetch(domain:www.nuget.org)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:mudblazor.com)"
+    ],
+    "ask": [
+      "Bash(dotnet add * package *)",
+      "Bash(dotnet tool install *)",
+      "Bash(git push *)",
+      "Bash(git reset *)",
+      "Bash(git rebase *)",
+      "Bash(git clean *)",
+      "Bash(docker compose down *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(**/App_Data/keys/**)",
+      "Read(**/secrets/**)",
+      "Read(**/*.pfx)",
+      "Read(**/*.p12)",
+      "Read(**/*.key)",
+      "Read(~/.microsoft/usersecrets/**)",
+      "Read(~/AppData/Roaming/Microsoft/UserSecrets/**)"
+    ]
+  }
+}

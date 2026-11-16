@@ -1,0 +1,41 @@
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+*.user
+*.suo
+.vs/
+.idea/
+*.DotSettings.user
+
+# Test results and coverage
+TestResults/
+coverage/
+*.cobertura.xml
+*.trx
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+
+# Runtime data: SQLite database, Data Protection keys, uploaded files
+App_Data/
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+secrets/
+appsettings.*.local.json
+
+# Claude Code personal files
+.claude/settings.local.json
+CLAUDE.local.md

@@ -1,0 +1,129 @@
+# Workflow file format (`*.flowchemy.json`)
+
+> Target for Iteration 1, format version 1. Any change to the structure needs a format version bump and a migration (§6).
+
+## 1. Goals (P8)
+- **Readable and editable** in any text editor (Notepad++, VS Code): stable property order, indentation, short human-readable ids.
+- **Complete:** everything the user configured on the canvas, and nothing secret.
+- **Forgiving on import:** comments and trailing commas are accepted; every problem is reported with a location, an explanation and a fix.
+
+## 2. Example
+Comments are explanatory: exports contain none, imports accept them. Exports write one property per line; the layout below is compacted for the page.
+```jsonc
+{
+  "$schema": "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json",
+  "format": "flowchemy.project",
+  "formatVersion": 1,
+  "name": "Hello World",
+  "description": "My first Flowchemy workflow",
+  "exportedAt": "2026-11-15T22:00:00Z",   // informational, ignored on import
+  "exportedBy": "Flowchemy 0.1.0",        // informational, ignored on import
+  "workflows": [
+    {
+      "id": "main",
+      "name": "Main",
+      "widgets": [
+        { "id": "name", "type": "flowchemy.text-input", "version": 1, "label": "Name",
+          "position": { "x": 80, "y": 120 }, "properties": { "value": "World" } },
+        { "id": "greeting", "type": "flowchemy.prompt-template", "version": 1,
+          "position": { "x": 380, "y": 120 },
+          "properties": { "template": "Write a cheerful one-line hello to {input}." } },
+        { "id": "llm", "type": "flowchemy.llm-chat", "version": 1,
+          "position": { "x": 680, "y": 120 },
+          "properties": { "credential": "Local Ollama", "model": "llama3.2", "temperature": 0.7 } },
+        { "id": "result", "type": "flowchemy.text-output", "version": 1,
+          "position": { "x": 980, "y": 120 }, "properties": { "title": "Greeting" } }
+      ],
+      "links": [
+        { "from": "name.text", "to": "greeting.input" },
+        { "from": "greeting.prompt", "to": "llm.prompt" },
+        { "from": "llm.response", "to": "result.text" }
+      ],
+      "viewport": { "x": 0, "y": 0, "zoom": 1 }
+    }
+  ]
+}
+```
+
+## 3. Structure
+| Level | Field | Required | Notes |
+|---|---|---|---|
+| Project | `$schema` | no | editor validation hint |
+| | `format` | yes | always `flowchemy.project` |
+| | `formatVersion` | yes | integer; current = 1 |
+| | `name` | yes | 1–100 characters |
+| | `description` | no | |
+| | `exportedAt`, `exportedBy` | no | informational |
+| | `workflows` | yes | at least one |
+| Workflow | `id` | yes | unique in the project; same rules as widget ids |
+| | `name` | yes | |
+| | `widgets`, `links` | yes | may be empty |
+| | `viewport` | no | `{ x, y, zoom }` |
+| Widget | `id` | yes | unique in the workflow |
+| | `type` | yes | widget type id, e.g. `flowchemy.llm-chat` |
+| | `version` | yes | widget version, integer |
+| | `label` | no | display name; defaults to the widget name |
+| | `position` | yes | `{ x, y }` |
+| | `properties` | no | only declared properties; omitted ones take their defaults |
+| Link | `from`, `to` | yes | `"<widgetId>.<portId>"` |
+
+Rules:
+- Ids: lowercase letters, digits and `-`, 1–64 characters. Generated from the label when a widget is added (`llm`, `llm-2`) and editable.
+- A link goes from an output port to an input port; the data types match or have a converter; an input takes one link unless its port allows multiple; no cycles.
+- Property values are plain JSON: string, number, boolean, object or array.
+- Credentials are referenced by **name** (`"credential": "Local Ollama"`); files by `{ "id": "…", "name": "sample.md" }`. Exports never contain secret values or run history.
+- Unknown top-level fields are ignored with a warning, for forward compatibility.
+
+## 4. Import pipeline
+1. **Read:** size limit (5 MB by default), JSON parse with comments and trailing commas allowed, maximum depth 64. Syntax errors carry line and column.
+2. **Version:** check `format` and `formatVersion`; migrate older versions in memory.
+3. **Structure:** required fields, id rules, duplicate ids, link syntax.
+4. **Widgets:** known types (suggest close matches), known properties (suggest close matches), value types and ranges, widget-specific checks (`Validate()`).
+5. **Graph:** ports exist, direction, type compatibility, multiplicity, cycles.
+6. **References:** credentials and files exist in the target workspace.
+
+The result is a report. Errors block the import; warnings allow "Import anyway". Import never executes anything. Line and column are reported for every issue, using a path → position index built while reading.
+
+Report line format:
+```
+FCH3001 · error · line 17, col 22 · workflows[0].widgets[1].type
+Unknown widget type "flowchemy.promt-template".
+→ Did you mean "flowchemy.prompt-template"? If it comes from a plugin, install the plugin first.
+```
+
+## 5. Issue codes
+| Code | Severity | Meaning | Typical recommendation |
+|---|---|---|---|
+| FCH1001 | error | Not valid JSON | "Expected ',' or '}' — check for a missing comma after the previous property." |
+| FCH1002 | error | Not a Flowchemy file (`format` missing or different) | Export from Flowchemy, or add `"format": "flowchemy.project"`. |
+| FCH1003 | error | `formatVersion` newer than this app supports | Update Flowchemy. |
+| FCH1004 | error | File too large or nested too deeply | Split the project or remove unused workflows. |
+| FCH2001 | error | Required field missing | Add the field, e.g. `"name": "…"`. |
+| FCH2002 | error | Duplicate id | Rename one of them. |
+| FCH2003 | error | Invalid id | Use lowercase letters, digits and `-`. |
+| FCH2004 | error | Link not in `widgetId.portId` form | e.g. `"llm.prompt"`. |
+| FCH2005 | error | Link refers to an unknown widget | Check the widget ids in this workflow. |
+| FCH3001 | error | Unknown widget type | Did you mean …? Or install the plugin that provides it. |
+| FCH3002 | warning | Unknown property (ignored) | Did you mean …? |
+| FCH3003 | error | Property value has the wrong type or is out of range | e.g. "Expected a number from 0 to 2." |
+| FCH3004 | error | Required property missing or empty | Set it in the widget or in the file. |
+| FCH3005 | info | Older widget version, migrated | None needed; export again to save the new version. |
+| FCH3006 | warning | Template placeholder without a value | Add it under Variables or remove it. |
+| FCH4001 | error | Unknown port | Lists the widget's ports. |
+| FCH4002 | error | Link goes from an input or to an output | Swap `from` and `to`. |
+| FCH4003 | error | Incompatible data types | Link a compatible port or add a converting widget. |
+| FCH4004 | error | Too many links into a single-value input | Remove the extra links or use a widget that accepts several. |
+| FCH4005 | error | Cycle (lists the widgets involved) | Remove one link in the cycle. |
+| FCH4006 | warning | Required input not linked | Link an upstream widget to it. |
+| FCH5001 | warning | Credential not found in this workspace | Create a credential with that name, or pick another one in the widget. |
+| FCH5002 | warning | File not found in this workspace | Upload the file in the Document Loader. |
+
+On **run**, FCH4006, FCH5001 and FCH5002 are errors. New codes are added here in the same change that introduces them, each with a test.
+
+## 6. Versioning and migrations
+- `formatVersion` describes the document structure. The reader supports every earlier version through a chain of `IFormatMigration`s; the writer always writes the current version.
+- Each widget node carries its widget `version`; an `IWidgetMigration` for that type upgrades the node JSON from the previous version.
+- A file newer than the app is rejected with FCH1003; nothing is guessed.
+
+## 7. JSON Schema
+`docs/schema/flowchemy-project.schema.json` (created in Iteration 1 · M5) describes the document structure so editors such as VS Code can validate as you type; exports reference it in `$schema`. Widget-specific property rules aren't in the schema; the import pipeline checks them.
