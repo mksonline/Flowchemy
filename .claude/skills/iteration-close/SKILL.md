@@ -15,6 +15,6 @@ Iteration: $ARGUMENTS (default: the one In progress).
 2. **Reviews**: if `/audit` hasn't run since the last change, run the `security-reviewer` and `architecture-reviewer` subagents on the iteration's diff (from the iteration's first commit to HEAD). Fix every **Must**; record the rest as follow-ups.
 3. **Docs**: update whatever changed: `docs/ARCHITECTURE.md`, `docs/WIDGET_GUIDE.md` (catalog and samples), `docs/WORKFLOW_FORMAT.md`, `docs/SECURITY.md`, `docs/CONVENTIONS.md`, `docs/DECISIONS.md` (statuses, packages), `docs/ROADMAP.md`, `README.md`, and the Commands section of `CLAUDE.md`.
 4. **Outcome**: fill section 14 of the iteration doc: summary (≤ 5 lines), changes vs plan, decisions (DEC ids), follow-ups, metrics (tests, coverage by area, LOC by project).
-5. **Index**: set status **Done** and copy the summary and key decisions into the index row.
+5. **Index**: set status **Done** and put a condensed summary (≤ 2 lines) and the key decisions into the index row.
 6. Commit `docs: close iteration N`. Suggest the tag `iteration-N` and a PR to `main`; don't push unless asked.
 7. Reply with the outcome summary, the follow-ups and anything the owner should decide before the next iteration.

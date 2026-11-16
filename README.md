@@ -2,9 +2,9 @@
 
 Visual AI workflows on a pure .NET stack: drag widgets onto a canvas, link them, run them, and get documents, decks and data.
 
-Flowchemy is an open-source, Flowise-style workflow builder built with .NET 10 and Blazor. Drop **widgets** (document loaders, prompt templates, LLMs, outputs…) onto a canvas, connect them, set their properties and run the chain. It runs on Windows, macOS, Linux or Docker, on your own machine or in the cloud, and works with local models (Ollama) as well as hosted ones.
+Flowchemy is a Flowise-style workflow builder, built in the open with .NET 10 and Blazor and headed for an open-source licence (DEC-012). Drop **widgets** (document loaders, prompt templates, LLMs, outputs…) onto a canvas, connect them, set their properties and run the chain. It is designed to run on Windows, macOS, Linux or Docker, on your own machine or (in a later iteration) in the cloud, and to work with local models (Ollama) as well as hosted ones.
 
-**Status:** pre-alpha. Iteration 1 (foundation and "Hello World") is in progress; see [docs/iteration](docs/iteration/README.md).
+**Status:** pre-alpha. Current iteration: Iteration 1 (foundation and "Hello World"); see [docs/iteration](docs/iteration/README.md) for its status.
 
 ## Principles
 Extensible by design (new widgets without touching the core) · secure by default · sovereign AI (local LLMs, no telemetry) · human-readable import/export · cross-platform · small, well-tested code. Full list: [docs/PRINCIPLES.md](docs/PRINCIPLES.md).

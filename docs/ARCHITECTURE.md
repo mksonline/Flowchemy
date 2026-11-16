@@ -75,7 +75,7 @@ public interface IWidgetContext
     RunInfo Run { get; }                               // run id, workspace id, widget id
 }
 ```
-- **Declared with attributes:** `[Widget]` on the class (type id, name, category, icon, description, version); `[Input]` and `[Output]` on `Input<T>` and `Output<T>` properties; `[Property]` on settable properties. The editor is inferred from the property type (string → text, number → number, bool → toggle, enum → select, `CredentialRef` → credential picker, `FileRef` → file picker); `Editor =` only overrides it.
+- **Declared with attributes:** `[Widget]` on the class (type id, name, category, icon, description, version); `[Input]` and `[Output]` on `Input<T>` and `Output<T>` properties; `[Property]` on settable properties. The editor is inferred from the property type (string → text, number → number, bool → toggle, enum → select, `CredentialRef` → credential picker, `FileRef` → file picker, `Dictionary<string, string>` → key/value table); `Editor =` only overrides it.
 - **Descriptors:** built once per widget type by reflection and cached: ports, properties, defaults, groups. The browser receives descriptors as JSON and never loads widget assemblies, so a back-end-only widget shows up in the UI with no front-end code (P3, P4).
 - **Plain objects:** widgets have parameterless constructors and get services from the context, so the serializer can create and populate them and tests can simply `new` them (DEC-007).
 - **Catalog:** `services.AddFlowchemyWidgets(assembly)` scans an assembly; duplicate type ids fail at startup. Plugin folders and packages come later (ROADMAP).
@@ -162,4 +162,4 @@ public interface IWidgetContext
 ## 11. Quality
 - One test project per source project; `Flowchemy.TestKit` for shared fakes, fixtures and the widget harness.
 - Architecture tests for the dependency rules; security tests for every endpoint (401 when unauthenticated, 404 across workspaces).
-- `scripts/check.cs` runs build, tests and coverage gates, locally and in CI (GitHub Actions on Ubuntu, Windows and macOS).
+- `scripts/check.cs` runs build, tests and coverage gates locally. CI (GitHub Actions) builds and tests on Ubuntu, Windows and macOS, and enforces the coverage gates on Ubuntu.

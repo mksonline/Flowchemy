@@ -1,7 +1,7 @@
 ---
 paths:
-  - "src/Flowchemy.Core/**/*.cs"
-  - "src/Flowchemy.Engine/**/*.cs"
+  - "src/Flowchemy.Core/**/*.{cs,csproj}"
+  - "src/Flowchemy.Engine/**/*.{cs,csproj}"
 ---
 # Core and Engine rules
 These projects are the platform contract: every widget and every community package depends on them.

@@ -1,6 +1,6 @@
 # Flowchemy — guide for Claude
 
-Flowchemy is an open-source, Flowise-style visual workflow builder on a pure .NET stack. Users drag **widgets** from a categorized panel onto a canvas, link output ports to input ports, set properties and run the chain to get an output: text today; documents, presentations, tables and analysis later.
+Flowchemy is a Flowise-style visual workflow builder on a pure .NET stack, headed for an open-source licence (DEC-012). Users drag **widgets** from a categorized panel onto a canvas, link output ports to input ports, set properties and run the chain to get an output: text today; documents, presentations, tables and analysis later.
 Repo: https://github.com/mksonline/Flowchemy · Owner: repository owner, mksonline (final say on scope and principles) · Current state: see the iteration index.
 
 ## Read on demand — don't preload
@@ -34,7 +34,8 @@ scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run s
 ```
 
 ## Commands
-- Full check (build, all tests, coverage gates, compact summary): `dotnet run scripts/check.cs` *(added in Iteration 1 · M1)*
+*Created during Iteration 1: `Flowchemy.slnx` and `scripts/check.cs` in M1, the web host in M3, Docker in M6.*
+- Full check (build, all tests, coverage gates, compact summary): `dotnet run scripts/check.cs`
 - Inner loop: `dotnet build Flowchemy.slnx -v q`, then `dotnet test` on the affected test project, filtered to what you changed
 - Run: `dotnet run --project src/Flowchemy.Web` · Docker: `docker compose up --build`
 - Format: `dotnet format Flowchemy.slnx`

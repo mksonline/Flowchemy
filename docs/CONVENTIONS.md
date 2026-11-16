@@ -20,10 +20,11 @@
 - Every public type and member: `<summary>` (what and why, one or two sentences), plus `<param>`, `<returns>` and `<exception>` where relevant.
 - SDK types used by widget authors get an `<example>` once they're stable.
 - Write for readers of the generated docs (widget authors and contributors), not for the compiler.
+- Test projects (`*.Tests`) are exempt; `Flowchemy.TestKit` is not, because widget authors use its API.
 
 ## Tests and coverage (DV5)
 - Kinds: unit (Core, Engine, Widgets, Infrastructure), component (bUnit), integration and security (`WebApplicationFactory`), architecture (dependency rules).
-- Coverage gates (line / branch), enforced by `scripts/check.cs` and CI. The owner tunes them here:
+- Coverage gates (line / branch), enforced by `scripts/check.cs` (from Iteration 1 · M1) and CI (M6). The owner tunes them here:
 
 | Area | Line | Branch |
 |---|---|---|
@@ -48,4 +49,4 @@
 - Never commit secrets, local databases or `App_Data`.
 
 ## Tool output (P13)
-- Build with `dotnet build Flowchemy.slnx -v q`. While iterating, run only the affected test project with a filter. Run the full suite once at the end with `scripts/check.cs`, which prints only failures, totals and coverage per area.
+- Build with `dotnet build Flowchemy.slnx -v q` (from Iteration 1 · M1). While iterating, run only the affected test project with a filter. Run the full suite once at the end with `scripts/check.cs`, which prints only failures, totals and coverage per area.

@@ -1,6 +1,7 @@
 ---
 paths:
-  - "tests/**/*.cs"
+  - "tests/**/*.{cs,csproj}"
+  - "tests/**/*.flowchemy.json"
 ---
 # Test rules
 - xUnit v3 `Assert`, NSubstitute for test doubles, bUnit for components, `WebApplicationFactory` for API and security tests. No FluentAssertions, no Moq.

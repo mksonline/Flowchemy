@@ -18,7 +18,7 @@ Short ADR-style log. Status: **Accepted** · **Proposed** (confirm in the named 
 | DEC-012 | 2026-11-15 | **Open (owner)** | Project licence. Recommendation: **Apache-2.0**. | Permissive with a patent grant; the same licence as Flowise; friendly to community and commercial use. Alternative: MIT. |
 | DEC-013 | 2026-11-15 | Proposed (It 1 · M3) | **ASP.NET Core Identity** with local accounts, first-run admin setup and registration closed afterwards. | Secure by default even on a laptop (P2); no external identity provider needed (P7). OIDC and passkeys later. |
 | DEC-014 | 2026-11-15 | Accepted | Credential secrets encrypted with **ASP.NET Core Data Protection**; never sent to the browser or exported. | Standard and cross-platform; key ring in the data directory. |
-| DEC-015 | 2026-11-15 | Accepted | Iteration memory = **index + each iteration's Outcome**; full re-reads only on demand (`Revisit mode`). | Meets DV6 at a fraction of the tokens (P13); the owner can switch to `full`. |
+| DEC-015 | 2026-11-15 | Accepted | Iteration memory = **the index (condensed from each iteration's Outcome) + the previous iteration's Outcome**; full re-reads only on demand (`Revisit mode`). | Meets DV6 at a fraction of the tokens (P13); the owner can switch to `full`. |
 | DEC-016 | 2026-11-15 | Accepted | Central package management, warnings as errors, analyzers and code style in the build, NuGet audit. | Guardrails in tooling rather than prose (P2, P13). |
 
 ## Packages
