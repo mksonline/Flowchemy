@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Flowchemy.Core/Flowchemy.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Flowchemy.Core.Tests/Flowchemy.Core.Tests.csproj" />
+    <Project Path="tests/Flowchemy.TestKit/Flowchemy.TestKit.csproj" />
+  </Folder>
+</Solution>

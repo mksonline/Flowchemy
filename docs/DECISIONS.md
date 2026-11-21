@@ -13,16 +13,25 @@ Short ADR-style log. Status: **Accepted** · **Proposed** (confirm in the named 
 | DEC-007 | 2026-11-15 | Proposed (It 1 · M1) | Widgets declared with **attributes**; descriptors drive the UI; widgets are plain objects with parameterless constructors that get services from the run context. | Least code per widget (W5); back-end-only widgets need no front-end code (P3, P4); simple serialization and testing. |
 | DEC-008 | 2026-11-15 | Accepted | Project file format: JSON `*.flowchemy.json` with readable ids and `widgetId.portId` links; comments and trailing commas accepted on import. | Notepad++-friendly (P8). |
 | DEC-009 | 2026-11-15 | Proposed (It 1 · M5) | Run events streamed with **Server-Sent Events** (`TypedResults.ServerSentEvents`). | A one-way stream is enough, and simpler than SignalR. |
-| DEC-010 | 2026-11-15 | Accepted | Tests: **xUnit v3**, **bUnit**, **NSubstitute**, **coverlet**; no FluentAssertions 8+, no Moq. | Licence policy; mainstream tools. The test runner mode (VSTest or Microsoft.Testing.Platform) is chosen in It 1 · M1. |
+| DEC-010 | 2026-11-15 | Accepted | Tests: **xUnit v3**, **bUnit**, **NSubstitute**, **coverlet**; no FluentAssertions 8+, no Moq. | Licence policy; mainstream tools. Runner mode (chosen in It 1 · M1): **VSTest** (`xunit.runner.visualstudio` + `Microsoft.NET.Test.Sdk`) with `coverlet.collector` for Cobertura coverage, because Coverlet's standard collector doesn't run under Microsoft.Testing.Platform. Revisit MTP when that changes. |
 | DEC-011 | 2026-11-15 | Proposed (It 1 · M1) | Repo tooling as **.NET file-based apps** (`dotnet run scripts/<name>.cs`). | Pure .NET and cross-platform, with no bash/PowerShell split. |
 | DEC-012 | 2026-11-15 | Accepted (owner, 2026-11-20) | Project licence: **Apache-2.0** (`LICENSE`). | Permissive with a patent grant; the same licence as Flowise; friendly to community and commercial use. Alternative: MIT. |
 | DEC-013 | 2026-11-15 | Proposed (It 1 · M3) | **ASP.NET Core Identity** with local accounts, first-run admin setup and registration closed afterwards. | Secure by default even on a laptop (P2); no external identity provider needed (P7). OIDC and passkeys later. |
 | DEC-014 | 2026-11-15 | Accepted | Credential secrets encrypted with **ASP.NET Core Data Protection**; never sent to the browser or exported. | Standard and cross-platform; key ring in the data directory. |
 | DEC-015 | 2026-11-15 | Accepted | Iteration memory = **the index (condensed from each iteration's Outcome) + the previous iteration's Outcome**; full re-reads only on demand (`Revisit mode`). | Meets DV6 at a fraction of the tokens (P13); the owner can switch to `full`. |
 | DEC-016 | 2026-11-15 | Accepted | Central package management, warnings as errors, analyzers and code style in the build, NuGet audit. | Guardrails in tooling rather than prose (P2, P13). |
+| DEC-017 | 2026-11-21 | Accepted | `Microsoft.Extensions.*` packages, including `Microsoft.Extensions.AI.Abstractions`, stay on the **10.x line** of the .NET 10 LTS runtime. | ASP.NET Core 10's shared framework ships the 10.0.x assemblies; 11.x packages would ride on top of it. Move with the runtime (DEC-001), or when a provider package needs a newer abstraction. |
 
 ## Packages
 Every package added to `Directory.Packages.props` gets a row: licence of the exact version and why it's needed.
 
 | Package | Version | Licence | Added in | Why |
 |---|---|---|---|---|
+| Microsoft.Extensions.AI.Abstractions | 10.11.1 | MIT | It 1 · M1 | `IChatClient` for `IChatClientProvider` and the built-in Echo client (DEC-005) |
+| Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.15 | MIT | It 1 · M1 | `AddFlowchemyWidgets` on `IServiceCollection` |
+| Microsoft.Extensions.Logging.Abstractions | 10.0.15 | MIT | It 1 · M1 | `ILogger` in `IWidgetContext` |
+| Microsoft.Extensions.DependencyInjection | 10.0.15 | MIT | It 1 · M1 | service provider behind the TestKit harness |
+| xunit.v3 | 4.0.3 | Apache-2.0 | It 1 · M1 | test framework (DEC-010) |
+| xunit.runner.visualstudio | 4.0.1 | Apache-2.0 | It 1 · M1 | VSTest adapter for `dotnet test` (DEC-010) |
+| Microsoft.NET.Test.Sdk | 18.12.0 | MIT | It 1 · M1 | test host for `dotnet test` (DEC-010) |
+| coverlet.collector | 10.1.1 | MIT | It 1 · M1 | Cobertura coverage for the gates in `scripts/check.cs` (DEC-010) |
