@@ -34,9 +34,9 @@ scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run s
 ```
 
 ## Commands
-*Created during Iteration 1: `Flowchemy.slnx` and `scripts/check.cs` in M1, the web host in M3, Docker in M6.*
+*Still to come in Iteration 1: the web host (M3) and Docker (M6).*
 - Full check (build, all tests, coverage gates, compact summary): `dotnet run scripts/check.cs`
-- Inner loop: `dotnet build Flowchemy.slnx -v q`, then `dotnet test` on the affected test project, filtered to what you changed
+- Inner loop: `dotnet build Flowchemy.slnx -v q`, then the affected test project with a filter, e.g. `dotnet test tests/Flowchemy.Core.Tests --filter "FullyQualifiedName~Serialization"`
 - Run: `dotnet run --project src/Flowchemy.Web` · Docker: `docker compose up --build`
 - Format: `dotnet format Flowchemy.slnx`
 

@@ -24,7 +24,7 @@
 
 ## Tests and coverage (DV5)
 - Kinds: unit (Core, Engine, Widgets, Infrastructure), component (bUnit), integration and security (`WebApplicationFactory`), architecture (dependency rules).
-- Coverage gates (line / branch), enforced by `scripts/check.cs` (from Iteration 1 · M1) and CI (M6). The owner tunes them here:
+- Coverage gates (line / branch), enforced by `scripts/check.cs`, which reads this table, and by CI from Iteration 1 · M6. Source-generated code (files under `obj/`), test projects and the TestKit don't count. The owner tunes the gates here:
 
 | Area | Line | Branch |
 |---|---|---|
@@ -49,4 +49,4 @@
 - Never commit secrets, local databases or `App_Data`.
 
 ## Tool output (P13)
-- Build with `dotnet build Flowchemy.slnx -v q` (from Iteration 1 · M1). While iterating, run only the affected test project with a filter. Run the full suite once at the end with `scripts/check.cs`, which prints only failures, totals and coverage per area.
+- Build with `dotnet build Flowchemy.slnx -v q`. While iterating, run only the affected test project with a filter, e.g. `dotnet test tests/Flowchemy.Core.Tests --filter "FullyQualifiedName~Serialization"`. Run the full suite once at the end with `dotnet run scripts/check.cs`, which prints only failures, totals and coverage per area (20 lines or fewer).
