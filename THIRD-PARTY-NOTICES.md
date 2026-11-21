@@ -10,5 +10,5 @@ This is a stub: before the first release it becomes the full notices file, with 
 | Microsoft.Extensions.DependencyInjection.Abstractions | MIT | yes |
 | Microsoft.Extensions.Logging.Abstractions | MIT | yes |
 | Microsoft.Extensions.DependencyInjection | MIT | no (test kit) |
-| xunit.v3, xunit.runner.visualstudio | Apache-2.0 | no (tests) |
+| xunit.v3.mtp-off, xunit.runner.visualstudio | Apache-2.0 | no (tests) |
 | Microsoft.NET.Test.Sdk, coverlet.collector | MIT | no (tests) |
