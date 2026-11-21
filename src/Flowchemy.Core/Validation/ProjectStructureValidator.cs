@@ -330,7 +330,7 @@ internal static class ProjectStructureValidator
                     IssueCodes.UnknownField,
                     $"The field \"{name}\" isn't part of the format and is ignored.",
                     "Remove it, or check its spelling.");
-                issues.Add(issue with { Path = Join(path, name) });
+                issues.Add(issue.AtPath(Join(path, name)));
             }
         }
     }
@@ -342,7 +342,7 @@ internal static class ProjectStructureValidator
         Error(IssueCodes.InvalidFieldValue, path, $"\"{path}\" must be {expected}.", "Fix the value, or export the project from Flowchemy again.");
 
     private static ValidationIssue Error(string code, string path, string message, string recommendation) =>
-        ValidationIssue.Error(code, message, recommendation) with { Path = path };
+        ValidationIssue.Error(code, message, recommendation).AtPath(path);
 
     private static string Join(string parentPath, string name) => parentPath.Length == 0 ? name : $"{parentPath}.{name}";
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Flowchemy.Core.Descriptors;
 using Flowchemy.Core.Model;
 
 namespace Flowchemy.Core.Serialization;
@@ -16,4 +17,6 @@ namespace Flowchemy.Core.Serialization;
     AllowTrailingCommas = true,
     MaxDepth = ProjectReadOptions.MaxDepth)]
 [JsonSerializable(typeof(ProjectDocument))]
+[JsonSerializable(typeof(WidgetDescriptor))]
+[JsonSerializable(typeof(IReadOnlyList<WidgetDescriptor>))]
 public sealed partial class FlowchemyJsonContext : JsonSerializerContext;

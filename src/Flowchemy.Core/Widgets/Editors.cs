@@ -1,0 +1,32 @@
+namespace Flowchemy.Core.Widgets;
+
+/// <summary>
+/// The built-in property editor keys. The editor is inferred from the property type; set
+/// <see cref="PropertyAttribute.Editor"/> only to override it, for example with <see cref="MultilineText"/>.
+/// </summary>
+public static class Editors
+{
+    /// <summary>A single-line text box; inferred for <see cref="string"/>.</summary>
+    public const string Text = "text";
+
+    /// <summary>A multi-line text box for templates and long text.</summary>
+    public const string MultilineText = "multiline-text";
+
+    /// <summary>A number field; inferred for <see cref="int"/>, <see cref="long"/> and <see cref="double"/>.</summary>
+    public const string Number = "number";
+
+    /// <summary>An on/off switch; inferred for <see cref="bool"/>.</summary>
+    public const string Toggle = "toggle";
+
+    /// <summary>A drop-down list; inferred for enums.</summary>
+    public const string Select = "select";
+
+    /// <summary>A credential picker; inferred for <see cref="CredentialRef"/>.</summary>
+    public const string Credential = "credential";
+
+    /// <summary>A file picker; inferred for <see cref="FileRef"/>.</summary>
+    public const string File = "file";
+
+    /// <summary>A key/value table; inferred for dictionaries of strings.</summary>
+    public const string KeyValue = "key-value";
+}

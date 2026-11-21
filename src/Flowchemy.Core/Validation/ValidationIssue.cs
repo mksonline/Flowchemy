@@ -19,6 +19,11 @@ public sealed record ValidationIssue(string Code, IssueSeverity Severity, string
     /// <summary>The 1-based column in the source file, when known.</summary>
     public int? Column { get; init; }
 
+    /// <summary>Returns a copy of this issue located at <paramref name="path"/>.</summary>
+    /// <param name="path">A JSON path such as <c>workflows[0].widgets[1].type</c>.</param>
+    /// <returns>The located issue.</returns>
+    public ValidationIssue AtPath(string? path) => this with { Path = path };
+
     /// <summary>Creates an issue that blocks the import, save or run.</summary>
     /// <param name="code">The issue code.</param>
     /// <param name="message">What happened.</param>
