@@ -29,15 +29,15 @@ flowchart LR
 ## 2. Projects and dependency rules
 | Project | Contains | May reference | Must not reference |
 |---|---|---|---|
-| `Flowchemy.Core` | workflow model, widget SDK (base class, attributes, ports, descriptors), data types, serializer, validation, service contracts | BCL, `Microsoft.Extensions.*.Abstractions`, `Microsoft.Extensions.AI.Abstractions` | ASP.NET Core, EF Core, UI libraries, provider SDKs |
+| `Flowchemy.Core` | workflow model, widget SDK (base class, attributes, ports, descriptors), data types, serializer, validation, service contracts, the built-in `EchoChatClient` (DEC-005) | BCL, `Microsoft.Extensions.*.Abstractions`, `Microsoft.Extensions.AI.Abstractions` | ASP.NET Core, EF Core, UI libraries, provider SDKs |
 | `Flowchemy.Engine` | graph validation, ordering, execution, run events | Core | ASP.NET Core, EF Core, UI |
 | `Flowchemy.Widgets` | built-in widgets, one folder per category | Core | Engine, Infrastructure, ASP.NET Core, EF Core |
 | `Flowchemy.Infrastructure` | DbContext and migrations, credential vault, file store, document parsers, credential kinds, outbound guard | Core, EF Core, provider SDKs | Web, UI |
 | `Flowchemy.Web` | host, endpoints, Identity, security middleware, DI composition | all of the above | n/a |
 | `Flowchemy.Web.Client` | Blazor WebAssembly UI | Core, MudBlazor, canvas library | Engine, Widgets, Infrastructure |
-| `tests/Flowchemy.TestKit` | widget test harness, fakes (Echo chat client, in-memory file store), fixtures | Core, Engine | n/a |
+| `tests/Flowchemy.TestKit` | widget test harness, fakes (an Echo chat client provider using Core's `EchoChatClient`, an in-memory file store), fixtures | Core, Engine | n/a |
 
-Architecture tests in `tests/Flowchemy.Core.Tests` fail the build when these rules are broken.
+Each project is created in the milestone that first gives it code; Iteration 1 · M1 created Core, TestKit and Core.Tests. Architecture tests in `tests/Flowchemy.Core.Tests` (`DependencyRulesTests`, DEC-018) fail when these rules are broken; each new project adds its rule there.
 
 ## 3. Concepts
 | Concept | Meaning |
@@ -53,7 +53,8 @@ Architecture tests in `tests/Flowchemy.Core.Tests` fail the build when these rul
 | Credential | Named connection settings plus an encrypted secret; widgets reference it by name. |
 | Run | One execution of a workflow; streams run events to the browser. |
 
-## 4. Widget SDK *(proposed; final names settled in Iteration 1 · M1)*
+## 4. Widget SDK
+Built in Iteration 1 · M1; names recorded in DEC-007. Namespaces under `Flowchemy.Core`: `Widgets` (base class, attributes, ports, context, `CredentialRef`, `FileRef`, `Editors`, `WidgetPropertyBinder`, `WidgetValidator`), `Descriptors`, `Catalog`, `Data`, `Services`, `Model`, `Serialization` and `Validation`.
 ```csharp
 public abstract class WidgetBase
 {
@@ -81,10 +82,13 @@ public interface IWidgetContext
 - **Catalog:** `services.AddFlowchemyWidgets(assembly)` scans an assembly; duplicate type ids fail at startup. Plugin folders and packages come later (ROADMAP).
 - **Data types:** a port's CLR type maps to a data type id (`string` → `text`, `IReadOnlyList<Document>` → `documents`). An `IDataConverter` makes two types linkable. The compatibility table goes to the browser with the descriptors, so the canvas refuses bad links instantly.
 - **Errors:** `WidgetException(message, recommendation)` for expected failures. `WidgetBase` wraps anything else in a generic error for the user; the details go to the server log only.
-- **Service contracts used by widgets** (in Core): `IChatClientProvider` (credential name → `IChatClient`), `IFileStore`, `IDocumentParser`.
+- **Widget classes are checked once** (attribute, type id, ports, property types, unique ids, a public parameterless constructor) and the result is cached; a broken widget fails at startup with a message naming the class and the rule.
+- **Property values** move between node JSON and widgets through `WidgetPropertyBinder` (FCH3002, FCH3003); `WidgetValidator` checks required values and ranges (FCH3004, FCH3003) plus each widget's `Validate()`.
+- **Service contracts used by widgets** (in Core): `IChatClientProvider` (credential → `IChatClient`), `IFileStore`, and `IDocumentParser` (Iteration 1 · M2).
 
 ## 5. Workflow model and storage
 - `ProjectDocument` → `WorkflowDocument[]` → `WidgetNode[]` + `Link[]` + viewport. Property values stay as JSON in the model, so the browser can edit any widget generically.
+- `ProjectSerializer.Write` produces the canonical file (2-space indent, LF, fields in format order, relaxed escaping per DEC-019); `ProjectSerializer.Read` never throws for bad input: it checks syntax, size and depth, then structure, and returns the issues (FCH1xxx, FCH2xxx) with the project when there are no errors. A source-generated JSON context keeps it trim-safe for the WebAssembly client.
 - **The stored workflow is the export format.** One serializer handles database storage, export and import, so they can't drift apart. Format: `docs/WORKFLOW_FORMAT.md`.
 - Saving sends the whole workflow document with its version; the server validates it and rejects stale versions (optimistic concurrency).
 
