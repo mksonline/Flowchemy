@@ -1,6 +1,6 @@
 # Flowchemy — guide for Claude
 
-Flowchemy is a Flowise-style visual workflow builder on a pure .NET stack, headed for an open-source licence (DEC-012). Users drag **widgets** from a categorized panel onto a canvas, link output ports to input ports, set properties and run the chain to get an output: text today; documents, presentations, tables and analysis later.
+Flowchemy is an open-source (Apache-2.0), Flowise-style visual workflow builder on a pure .NET stack. Users drag **widgets** from a categorized panel onto a canvas, link output ports to input ports, set properties and run the chain to get an output: text today; documents, presentations, tables and analysis later.
 Repo: https://github.com/mksonline/Flowchemy · Owner: repository owner, mksonline (final say on scope and principles) · Current state: see the iteration index.
 
 ## Read on demand — don't preload

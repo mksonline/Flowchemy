@@ -2,7 +2,7 @@
 
 Visual AI workflows on a pure .NET stack: drag widgets onto a canvas, link them, run them, and get documents, decks and data.
 
-Flowchemy is a Flowise-style workflow builder, built in the open with .NET 10 and Blazor and headed for an open-source licence (DEC-012). Drop **widgets** (document loaders, prompt templates, LLMs, outputs…) onto a canvas, connect them, set their properties and run the chain. It is designed to run on Windows, macOS, Linux or Docker, on your own machine or (in a later iteration) in the cloud, and to work with local models (Ollama) as well as hosted ones.
+Flowchemy is an open-source (Apache-2.0), Flowise-style workflow builder built with .NET 10 and Blazor. Drop **widgets** (document loaders, prompt templates, LLMs, outputs…) onto a canvas, connect them, set their properties and run the chain. It is designed to run on Windows, macOS, Linux or Docker, on your own machine or (in a later iteration) in the cloud, and to work with local models (Ollama) as well as hosted ones.
 
 **Status:** pre-alpha. Current iteration: Iteration 1 (foundation and "Hello World"); see [docs/iteration](docs/iteration/README.md) for its status.
 
@@ -33,6 +33,6 @@ Optional: [Ollama](https://ollama.com) for local models.
 Widgets are the easiest way in: see the [widget guide](docs/WIDGET_GUIDE.md). A full contributing guide arrives with Iteration 1.
 
 ## Licence
-To be decided before the first release (DEC-012).
+[Apache-2.0](LICENSE) (DEC-012). Third-party notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Flowchemy's user experience is inspired by [Flowise](https://github.com/FlowiseAI/Flowise) (Apache-2.0). No Flowise code or assets are used.
