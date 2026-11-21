@@ -1,0 +1,50 @@
+namespace Flowchemy.Core.Validation;
+
+/// <summary>
+/// The issue codes Flowchemy reports. <c>docs/WORKFLOW_FORMAT.md</c> §5 is the reference; every code there has a
+/// test that produces it.
+/// </summary>
+public static class IssueCodes
+{
+    /// <summary>FCH1001: the file isn't valid JSON.</summary>
+    public const string InvalidJson = "FCH1001";
+
+    /// <summary>FCH1002: the file isn't a Flowchemy project (<c>format</c> missing or different).</summary>
+    public const string NotAFlowchemyFile = "FCH1002";
+
+    /// <summary>FCH1003: the file's <c>formatVersion</c> is newer than this app supports.</summary>
+    public const string UnsupportedFormatVersion = "FCH1003";
+
+    /// <summary>FCH1004: the file is too large or nested too deeply.</summary>
+    public const string TooLargeOrTooDeep = "FCH1004";
+
+    /// <summary>FCH2001: a required field is missing or empty.</summary>
+    public const string RequiredFieldMissing = "FCH2001";
+
+    /// <summary>FCH2002: two workflows, or two widgets in one workflow, share an id.</summary>
+    public const string DuplicateId = "FCH2002";
+
+    /// <summary>FCH2003: an id breaks the id rules.</summary>
+    public const string InvalidId = "FCH2003";
+
+    /// <summary>FCH2004: a link end isn't in <c>widgetId.portId</c> form.</summary>
+    public const string InvalidLink = "FCH2004";
+
+    /// <summary>FCH2005: a link refers to a widget that isn't in the workflow.</summary>
+    public const string LinkToUnknownWidget = "FCH2005";
+
+    /// <summary>FCH2006: a field the format doesn't define; it is ignored.</summary>
+    public const string UnknownField = "FCH2006";
+
+    /// <summary>FCH2007: a field has the wrong JSON type or is out of bounds.</summary>
+    public const string InvalidFieldValue = "FCH2007";
+
+    /// <summary>FCH3002: a property the widget doesn't declare; it is ignored.</summary>
+    public const string UnknownProperty = "FCH3002";
+
+    /// <summary>FCH3003: a property value has the wrong type or is out of range.</summary>
+    public const string InvalidPropertyValue = "FCH3003";
+
+    /// <summary>FCH3004: a required property is missing or empty.</summary>
+    public const string RequiredPropertyMissing = "FCH3004";
+}

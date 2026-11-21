@@ -72,7 +72,7 @@ Rules:
 - A link goes from an output port to an input port; the data types match or have a converter; an input takes one link unless its port allows multiple; no cycles.
 - Property values are plain JSON: string, number, boolean, object or array.
 - Credentials are referenced by **name** (`"credential": "Local Ollama"`); files by `{ "id": "…", "name": "sample.md" }`. Exports never contain secret values or run history.
-- Unknown top-level fields are ignored with a warning, for forward compatibility.
+- Unknown fields are ignored with warning FCH2006, for forward compatibility. Unknown widget properties are FCH3002.
 
 ## 4. Import pipeline
 1. **Read:** size limit (5 MB by default), JSON parse with comments and trailing commas allowed, maximum depth 64. Syntax errors carry line and column.
@@ -103,6 +103,8 @@ Unknown widget type "flowchemy.promt-template".
 | FCH2003 | error | Invalid id | Use lowercase letters, digits and `-`. |
 | FCH2004 | error | Link not in `widgetId.portId` form | e.g. `"llm.prompt"`. |
 | FCH2005 | error | Link refers to an unknown widget | Check the widget ids in this workflow. |
+| FCH2006 | warning | Unknown field (ignored) | Remove it, or check its spelling. |
+| FCH2007 | error | Field has the wrong JSON type or is out of bounds | e.g. "`position.x` must be a number." |
 | FCH3001 | error | Unknown widget type | Did you mean …? Or install the plugin that provides it. |
 | FCH3002 | warning | Unknown property (ignored) | Did you mean …? |
 | FCH3003 | error | Property value has the wrong type or is out of range | e.g. "Expected a number from 0 to 2." |

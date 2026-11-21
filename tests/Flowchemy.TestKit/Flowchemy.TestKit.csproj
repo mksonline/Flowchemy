@@ -12,4 +12,8 @@
     <ProjectReference Include="..\..\src\Flowchemy.Core\Flowchemy.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures\**\*.flowchemy.json" />
+  </ItemGroup>
+
 </Project>
