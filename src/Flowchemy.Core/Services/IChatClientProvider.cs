@@ -6,7 +6,7 @@ namespace Flowchemy.Core.Services;
 /// <summary>Gives widgets a chat client for a credential, so widgets never handle secrets or create HTTP clients.</summary>
 public interface IChatClientProvider
 {
-    /// <summary>Gets the chat client for a credential.</summary>
+    /// <summary>Gets the chat client for a credential. The provider owns the client: use it, but don't dispose it.</summary>
     /// <param name="credential">The credential the widget references.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
     /// <returns>The chat client.</returns>

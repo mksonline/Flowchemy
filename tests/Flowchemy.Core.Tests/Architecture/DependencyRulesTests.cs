@@ -16,6 +16,9 @@ public sealed class DependencyRulesTests
         // The engine builds on Core alone: no widgets, ASP.NET Core, EF Core, UI or provider SDKs.
         ["Flowchemy.Engine"] = name => IsBaseClassLibrary(name) || name == "Flowchemy.Core" || IsExtensionsAbstraction(name),
 
+        // Built-in widgets build on Core alone: never the engine, infrastructure, ASP.NET Core, EF Core or UI.
+        ["Flowchemy.Widgets"] = name => IsBaseClassLibrary(name) || name == "Flowchemy.Core" || IsExtensionsAbstraction(name),
+
         // The test kit builds on Core (and Engine, once it needs it) and may use Microsoft.Extensions implementations.
         ["Flowchemy.TestKit"] = name =>
             IsBaseClassLibrary(name) || name == "Flowchemy.Core" || name.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal),
@@ -45,6 +48,10 @@ public sealed class DependencyRulesTests
     [InlineData("Flowchemy.Engine", "Microsoft.EntityFrameworkCore")]
     [InlineData("Flowchemy.Engine", "MudBlazor")]
     [InlineData("Flowchemy.Engine", "OllamaSharp")]
+    [InlineData("Flowchemy.Widgets", "Flowchemy.Engine")]
+    [InlineData("Flowchemy.Widgets", "Flowchemy.Infrastructure")]
+    [InlineData("Flowchemy.Widgets", "Microsoft.AspNetCore.Http")]
+    [InlineData("Flowchemy.Widgets", "Microsoft.EntityFrameworkCore")]
     public void Rule_HigherLayerServerUiAndProviderAssemblies_AreRefused(string project, string assembly)
     {
         Assert.False(AllowedReferences[project](assembly));

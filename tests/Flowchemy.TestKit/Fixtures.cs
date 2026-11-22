@@ -12,6 +12,9 @@ public static class Fixtures
     /// <summary>The document summary workflow from demo step 11, in canonical export form.</summary>
     public const string DocumentSummary = "document-summary";
 
+    /// <summary>The Markdown file that <see cref="DocumentSummary"/> loads; also the file to upload in demo step 11.</summary>
+    public const string SampleDocument = "sample.md";
+
     private const string Extension = ".flowchemy.json";
 
     /// <summary>Reads a fixture such as <see cref="HelloWorld"/>.</summary>
@@ -23,6 +26,11 @@ public static class Fixtures
     /// <param name="code">The issue code the fixture demonstrates.</param>
     /// <returns>The fixture's text.</returns>
     public static string ReadBroken(string code) => ReadResource($".Fixtures.Broken.{code}{Extension}");
+
+    /// <summary>Reads another fixture file, such as <see cref="SampleDocument"/>.</summary>
+    /// <param name="fileName">The file name in the <c>Fixtures</c> folder.</param>
+    /// <returns>The file's text.</returns>
+    public static string ReadFile(string fileName) => ReadResource($".Fixtures.{fileName}");
 
     private static string ReadResource(string suffix)
     {

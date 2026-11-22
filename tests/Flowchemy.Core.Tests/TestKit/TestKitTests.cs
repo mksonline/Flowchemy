@@ -26,6 +26,29 @@ public sealed class TestKitTests
     }
 
     [Fact]
+    public async Task Files_AddedUnderAReference_CanBeReadByIt()
+    {
+        var store = new InMemoryFileStore();
+
+        var file = store.Add(new FileRef("sample-md", "sample.md"), "# Hi");
+
+        await using var stream = await store.OpenReadAsync(file, Token);
+        using var reader = new StreamReader(stream);
+        Assert.Equal(new FileRef("sample-md", "sample.md"), file);
+        Assert.Equal("# Hi", await reader.ReadToEndAsync(Token));
+        Assert.ThrowsAny<ArgumentException>(() => store.Add(new FileRef("sample-md", "again.md"), "x"));
+        Assert.ThrowsAny<ArgumentException>(() => store.Add(default(FileRef), "x"));
+        Assert.Throws<ArgumentNullException>(() => store.Add(new FileRef("other", "other.md"), null!));
+    }
+
+    [Fact]
+    public void Fixtures_SampleDocument_IsTheMarkdownTheDocumentSummaryLoads()
+    {
+        Assert.StartsWith("# Flowchemy", Fixtures.ReadFile(Fixtures.SampleDocument), StringComparison.Ordinal);
+        Assert.Contains("\"name\": \"sample.md\"", Fixtures.Read(Fixtures.DocumentSummary), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Files_UnknownOrEmptyReference_ThrowsFileNotFound()
     {
         var store = new InMemoryFileStore();

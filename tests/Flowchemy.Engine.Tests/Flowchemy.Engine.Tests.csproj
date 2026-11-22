@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Flowchemy.Engine\Flowchemy.Engine.csproj" />
+    <!-- The sample workflow tests run the built-in widgets end to end. -->
+    <ProjectReference Include="..\..\src\Flowchemy.Widgets\Flowchemy.Widgets.csproj" />
     <ProjectReference Include="..\Flowchemy.TestKit\Flowchemy.TestKit.csproj" />
   </ItemGroup>
 
