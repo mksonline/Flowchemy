@@ -19,6 +19,17 @@ public sealed class DependencyRulesTests
         // Built-in widgets build on Core alone: never the engine, infrastructure, ASP.NET Core, EF Core or UI.
         ["Flowchemy.Widgets"] = name => IsBaseClassLibrary(name) || name == "Flowchemy.Core" || IsExtensionsAbstraction(name),
 
+        // Infrastructure: Core, EF Core with SQLite, Identity stores, Data Protection and provider SDKs; never the web host or UI.
+        ["Flowchemy.Infrastructure"] = name =>
+            IsBaseClassLibrary(name)
+            || name == "Flowchemy.Core"
+            || name.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal)
+            || name.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal)
+            || name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal)
+            || name.StartsWith("Microsoft.AspNetCore.Identity", StringComparison.Ordinal)
+            || name.StartsWith("Microsoft.AspNetCore.DataProtection", StringComparison.Ordinal)
+            || name is "OllamaSharp" or "OpenAI" or "System.ClientModel",
+
         // The test kit builds on Core (and Engine, once it needs it) and may use Microsoft.Extensions implementations.
         ["Flowchemy.TestKit"] = name =>
             IsBaseClassLibrary(name) || name == "Flowchemy.Core" || name.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal),
@@ -52,6 +63,11 @@ public sealed class DependencyRulesTests
     [InlineData("Flowchemy.Widgets", "Flowchemy.Infrastructure")]
     [InlineData("Flowchemy.Widgets", "Microsoft.AspNetCore.Http")]
     [InlineData("Flowchemy.Widgets", "Microsoft.EntityFrameworkCore")]
+    [InlineData("Flowchemy.Infrastructure", "Flowchemy.Web")]
+    [InlineData("Flowchemy.Infrastructure", "Flowchemy.Web.Client")]
+    [InlineData("Flowchemy.Infrastructure", "Flowchemy.Engine")]
+    [InlineData("Flowchemy.Infrastructure", "Microsoft.AspNetCore.Http")]
+    [InlineData("Flowchemy.Infrastructure", "MudBlazor")]
     public void Rule_HigherLayerServerUiAndProviderAssemblies_AreRefused(string project, string assembly)
     {
         Assert.False(AllowedReferences[project](assembly));
@@ -61,8 +77,10 @@ public sealed class DependencyRulesTests
     [MemberData(nameof(Projects))]
     public void PublicClasses_AreSealedAbstractOrStatic(string project)
     {
+        // EF Core migrations are generated public and unsealed by dotnet-ef, so they are exempt.
         var open = Assembly.Load(project).GetExportedTypes()
             .Where(type => type.IsClass && !type.IsSealed && !type.IsAbstract)
+            .Where(type => type.Namespace?.EndsWith(".Migrations", StringComparison.Ordinal) != true)
             .Select(type => type.FullName);
 
         Assert.Empty(open);

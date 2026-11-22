@@ -1,0 +1,127 @@
+using Flowchemy.Infrastructure.Workspaces;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace Flowchemy.Infrastructure.Data;
+
+/// <summary>
+/// Flowchemy's database: Identity, workspaces and the workspace-owned tables. Every query on a workspace-owned table
+/// is filtered to the current workspace, and saving checks that every new, changed or deleted row belongs to it, so
+/// one workspace can never read or write another's data (<c>docs/SECURITY.md</c>).
+/// </summary>
+public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
+{
+    private readonly IWorkspaceContext _workspace;
+
+    /// <summary>Creates the context for a request.</summary>
+    /// <param name="options">The EF Core options, including the SQLite connection.</param>
+    /// <param name="workspace">The workspace the request works in.</param>
+    public FlowchemyDbContext(DbContextOptions<FlowchemyDbContext> options, IWorkspaceContext workspace)
+        : base(options)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        _workspace = workspace;
+    }
+
+    /// <summary>The workspaces.</summary>
+    public DbSet<Workspace> Workspaces => Set<Workspace>();
+
+    /// <summary>The current workspace's projects.</summary>
+    public DbSet<Project> Projects => Set<Project>();
+
+    /// <summary>The current workspace's workflows.</summary>
+    public DbSet<ProjectWorkflow> Workflows => Set<ProjectWorkflow>();
+
+    /// <summary>The current workspace's credentials.</summary>
+    public DbSet<Credential> Credentials => Set<Credential>();
+
+    /// <summary>The current workspace's uploaded files.</summary>
+    public DbSet<StoredFile> Files => Set<StoredFile>();
+
+    /// <summary>The audit log.</summary>
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+
+    /// <summary>The workspace queries are scoped to; <see langword="null"/> matches no workspace-owned row.</summary>
+    public Guid? CurrentWorkspaceId => _workspace.WorkspaceId;
+
+    /// <inheritdoc />
+    /// <exception cref="InvalidOperationException">A row belongs to another workspace, or a new row has no workspace.</exception>
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        CheckWorkspaces();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="InvalidOperationException">A row belongs to another workspace, or a new row has no workspace.</exception>
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        CheckWorkspaces();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        base.OnModelCreating(builder);
+
+        builder.Entity<Workspace>().Property(workspace => workspace.Name).HasMaxLength(Workspace.MaxNameLength);
+        builder.Entity<FlowchemyUser>().HasOne<Workspace>().WithMany().HasForeignKey(user => user.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<Project>(project =>
+        {
+            project.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            project.Property(row => row.Name).HasMaxLength(Project.MaxNameLength);
+            project.Property(row => row.Description).HasMaxLength(Project.MaxDescriptionLength);
+            project.HasIndex(row => new { row.WorkspaceId, row.UpdatedAt });
+            project.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+            project.HasMany(row => row.Workflows).WithOne().HasForeignKey(workflow => workflow.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            project.HasMany(row => row.Files).WithOne().HasForeignKey(file => file.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ProjectWorkflow>(workflow =>
+        {
+            workflow.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            workflow.HasIndex(row => new { row.ProjectId, row.WorkflowId }).IsUnique();
+            workflow.Property(row => row.Version).IsConcurrencyToken();
+        });
+
+        builder.Entity<Credential>(credential =>
+        {
+            credential.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            credential.Property(row => row.Name).HasMaxLength(Credential.MaxNameLength);
+            credential.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
+            credential.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<StoredFile>(file =>
+        {
+            file.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            file.Property(row => row.FileName).HasMaxLength(StoredFile.MaxFileNameLength);
+        });
+
+        builder.Entity<AuditEvent>(audit =>
+        {
+            audit.Property(row => row.Type).HasMaxLength(AuditEvent.MaxTypeLength);
+            audit.HasIndex(row => row.OccurredAt);
+        });
+    }
+
+    /// <summary>Stamps new rows with the current workspace and refuses rows of any other workspace.</summary>
+    private void CheckWorkspaces()
+    {
+        foreach (var entry in ChangeTracker.Entries<IWorkspaceOwned>().Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if (entry.Entity.WorkspaceId == Guid.Empty)
+            {
+                entry.Entity.WorkspaceId = CurrentWorkspaceId
+                    ?? throw new InvalidOperationException($"A new {entry.Metadata.ClrType.Name} needs a workspace, and there is no current one.");
+            }
+            else if (CurrentWorkspaceId is { } current && entry.Entity.WorkspaceId != current)
+            {
+                throw new InvalidOperationException($"A {entry.Metadata.ClrType.Name} of another workspace can't be saved here.");
+            }
+        }
+    }
+}

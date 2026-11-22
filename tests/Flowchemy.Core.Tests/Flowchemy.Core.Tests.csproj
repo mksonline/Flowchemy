@@ -4,6 +4,7 @@
     <ProjectReference Include="..\..\src\Flowchemy.Core\Flowchemy.Core.csproj" />
     <!-- Referenced so the architecture tests can load and check them. -->
     <ProjectReference Include="..\..\src\Flowchemy.Engine\Flowchemy.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Flowchemy.Infrastructure\Flowchemy.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Flowchemy.Widgets\Flowchemy.Widgets.csproj" />
     <ProjectReference Include="..\Flowchemy.TestKit\Flowchemy.TestKit.csproj" />
   </ItemGroup>

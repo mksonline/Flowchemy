@@ -1,7 +1,7 @@
 // The full check: build with warnings as errors, run every test with coverage, enforce the coverage gates from
 // docs/CONVENTIONS.md, and print a summary of 20 lines or fewer. Exits non-zero when anything fails.
 // Usage, from anywhere in the repository: dotnet run scripts/check.cs
-// Uses the BCL only (DEC-011). Source-generated code (files under obj/) and test projects don't count for coverage.
+// Uses the BCL only (DEC-011). Generated code (files under obj/ and EF Core migrations) and test projects don't count for coverage.
 using System.Diagnostics;
 using System.Globalization;
 using System.Xml;
@@ -202,7 +202,7 @@ static Coverage ReadCoverage(string directory)
             foreach (var type in package.Descendants("class"))
             {
                 var source = ((string?)type.Attribute("filename") ?? string.Empty).Replace('\\', '/');
-                if (source.Contains("/obj/", StringComparison.Ordinal))
+                if (source.Contains("/obj/", StringComparison.Ordinal) || source.Contains("/Migrations/", StringComparison.Ordinal))
                 {
                     continue;
                 }

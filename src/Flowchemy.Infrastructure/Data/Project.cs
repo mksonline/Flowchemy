@@ -1,0 +1,35 @@
+namespace Flowchemy.Infrastructure.Data;
+
+/// <summary>A named container of workflows and uploaded files; the unit of import and export.</summary>
+public sealed class Project : IWorkspaceOwned
+{
+    /// <summary>The longest project name (<c>docs/WORKFLOW_FORMAT.md</c> §3).</summary>
+    public const int MaxNameLength = 100;
+
+    /// <summary>The longest project description.</summary>
+    public const int MaxDescriptionLength = 2000;
+
+    /// <summary>The project id.</summary>
+    public Guid Id { get; set; }
+
+    /// <inheritdoc />
+    public Guid WorkspaceId { get; set; }
+
+    /// <summary>The project name.</summary>
+    public required string Name { get; set; }
+
+    /// <summary>An optional description.</summary>
+    public string? Description { get; set; }
+
+    /// <summary>When the project was created (UTC).</summary>
+    public DateTime CreatedAt { get; set; }
+
+    /// <summary>When the project or one of its workflows last changed (UTC); the project list sorts by it.</summary>
+    public DateTime UpdatedAt { get; set; }
+
+    /// <summary>The project's workflows; every project has <c>main</c>.</summary>
+    public ICollection<ProjectWorkflow> Workflows { get; } = [];
+
+    /// <summary>The files uploaded to the project.</summary>
+    public ICollection<StoredFile> Files { get; } = [];
+}

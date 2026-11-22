@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- The shared framework, not a package: EphemeralDataProtectionProvider for the vault tests. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Flowchemy.Infrastructure\Flowchemy.Infrastructure.csproj" />
+    <ProjectReference Include="..\Flowchemy.TestKit\Flowchemy.TestKit.csproj" />
+  </ItemGroup>
+
+</Project>
