@@ -39,6 +39,9 @@ public static class IssueCodes
     /// <summary>FCH2007: a field has the wrong JSON type or is out of bounds.</summary>
     public const string InvalidFieldValue = "FCH2007";
 
+    /// <summary>FCH3001: a widget type this installation doesn't have.</summary>
+    public const string UnknownWidgetType = "FCH3001";
+
     /// <summary>FCH3002: a property the widget doesn't declare; it is ignored.</summary>
     public const string UnknownProperty = "FCH3002";
 
@@ -47,4 +50,28 @@ public static class IssueCodes
 
     /// <summary>FCH3004: a required property is missing or empty.</summary>
     public const string RequiredPropertyMissing = "FCH3004";
+
+    /// <summary>FCH3006: a template placeholder has no value.</summary>
+    public const string PlaceholderWithoutValue = "FCH3006";
+
+    /// <summary>FCH4001: a link refers to a port the widget doesn't have.</summary>
+    public const string UnknownPort = "FCH4001";
+
+    /// <summary>FCH4002: a link starts at an input or ends at an output.</summary>
+    public const string WrongLinkDirection = "FCH4002";
+
+    /// <summary>FCH4003: a link joins ports whose data types differ and have no converter.</summary>
+    public const string IncompatibleDataTypes = "FCH4003";
+
+    /// <summary>FCH4004: more than one link goes into an input that takes a single value.</summary>
+    public const string TooManyLinks = "FCH4004";
+
+    /// <summary>FCH4005: links form a cycle.</summary>
+    public const string Cycle = "FCH4005";
+
+    /// <summary>FCH4006: a required input isn't linked; a warning while editing and importing, an error on run.</summary>
+    public const string RequiredInputNotLinked = "FCH4006";
+
+    /// <summary>FCH4007: the workflow has more widgets than a run allows.</summary>
+    public const string TooManyWidgets = "FCH4007";
 }

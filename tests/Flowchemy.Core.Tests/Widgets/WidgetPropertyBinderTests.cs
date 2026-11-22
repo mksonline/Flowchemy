@@ -74,6 +74,16 @@ public sealed class WidgetPropertyBinderTests
         Assert.Equal(IssueCodes.UnknownProperty, issue.Code);
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
         Assert.Equal("colour", issue.Path);
+        Assert.Equal("Remove it, or check its spelling.", issue.Recommendation);
+    }
+
+    [Fact]
+    public void Bind_MisspeltProperty_SuggestsTheClosestOne()
+    {
+        var issue = Assert.Single(WidgetPropertyBinder.Bind(new EverythingWidget(), new JsonObject { ["temprature"] = 1 }));
+
+        Assert.Equal(IssueCodes.UnknownProperty, issue.Code);
+        Assert.Equal("Did you mean \"temperature\"? Otherwise remove it.", issue.Recommendation);
     }
 
     [Fact]

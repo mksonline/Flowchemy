@@ -8,8 +8,11 @@ public sealed class DataTypeRegistry
 {
     /// <summary>Creates a registry.</summary>
     /// <param name="dataTypes">The data types; ids and CLR types must be unique.</param>
-    /// <param name="converters">The converters; each must convert between registered data types.</param>
-    /// <exception cref="ArgumentException">A data type id or CLR type is registered twice, or a converter uses an unknown data type.</exception>
+    /// <param name="converters">The converters; each must convert between registered data types, at most one per pair.</param>
+    /// <exception cref="ArgumentException">
+    /// A data type id or CLR type is registered twice, a converter uses an unknown data type, or two converters connect the
+    /// same pair of data types.
+    /// </exception>
     public DataTypeRegistry(IEnumerable<DataType> dataTypes, IEnumerable<IDataConverter> converters)
     {
         ArgumentNullException.ThrowIfNull(dataTypes);
@@ -30,10 +33,16 @@ public sealed class DataTypeRegistry
                 $"The converter from \"{unknown.FromDataType}\" to \"{unknown.ToDataType}\" uses a data type that isn't registered.",
                 nameof(converters));
         }
+
+        if (Converters.DistinctBy(converter => (converter.FromDataType, converter.ToDataType)).Count() != Converters.Count)
+        {
+            throw new ArgumentException("Each pair of data types can have only one converter.", nameof(converters));
+        }
     }
 
-    /// <summary>A registry with the built-in data types and no converters.</summary>
-    public static DataTypeRegistry Default { get; } = new([BuiltInDataTypes.Text, BuiltInDataTypes.Documents], []);
+    /// <summary>A registry with the built-in data types and converters (<see cref="BuiltInDataTypes"/>).</summary>
+    public static DataTypeRegistry Default { get; } =
+        new([BuiltInDataTypes.Text, BuiltInDataTypes.Documents], [BuiltInDataTypes.DocumentsToText]);
 
     /// <summary>The registered data types.</summary>
     public IReadOnlyList<DataType> DataTypes { get; }
@@ -57,8 +66,14 @@ public sealed class DataTypeRegistry
     /// <param name="toDataType">The input's data type id.</param>
     /// <returns><see langword="true"/> when the types match or a converter connects them.</returns>
     public bool CanLink(string fromDataType, string toDataType) =>
-        string.Equals(fromDataType, toDataType, StringComparison.Ordinal)
-        || Converters.Any(converter =>
+        string.Equals(fromDataType, toDataType, StringComparison.Ordinal) || FindConverter(fromDataType, toDataType) is not null;
+
+    /// <summary>Finds the converter from one data type to another, for example to feed documents into a text input.</summary>
+    /// <param name="fromDataType">The data type id of the value.</param>
+    /// <param name="toDataType">The data type id it must become.</param>
+    /// <returns>The converter, or <see langword="null"/> when none is registered for that pair.</returns>
+    public IDataConverter? FindConverter(string fromDataType, string toDataType) =>
+        Converters.FirstOrDefault(converter =>
             string.Equals(converter.FromDataType, fromDataType, StringComparison.Ordinal)
             && string.Equals(converter.ToDataType, toDataType, StringComparison.Ordinal));
 }

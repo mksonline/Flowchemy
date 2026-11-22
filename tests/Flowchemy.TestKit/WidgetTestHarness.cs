@@ -6,7 +6,8 @@ namespace Flowchemy.TestKit;
 
 /// <summary>
 /// Runs one widget in isolation (<c>docs/WIDGET_GUIDE.md</c> §2): configure it, give it inputs, execute it, then check
-/// its outputs, published results and logs. Chat widgets get the Echo client and file widgets an in-memory store.
+/// its outputs, published results and logs. Chat widgets get the Echo client, and file widgets an in-memory store and a
+/// <see cref="DocumentParserRegistry"/> with the plain-text parser.
 /// </summary>
 /// <typeparam name="TWidget">The widget under test.</typeparam>
 public sealed class WidgetTestHarness<TWidget>
@@ -22,7 +23,8 @@ public sealed class WidgetTestHarness<TWidget>
 
         var services = new ServiceCollection()
             .AddSingleton<IFileStore>(Files)
-            .AddSingleton<IChatClientProvider>(ChatClients);
+            .AddSingleton<IChatClientProvider>(ChatClients)
+            .AddSingleton(new DocumentParserRegistry([new PlainTextDocumentParser()]));
         configureServices?.Invoke(services);
         Context = new TestWidgetContext(services.BuildServiceProvider(), Logger, new RunInfo("test-run", "test-workspace", "test-widget"));
     }

@@ -31,10 +31,11 @@ public static class WidgetPropertyBinder
             var property = metadata.FindProperty(id);
             if (property is null)
             {
+                var suggestion = Suggestions.Closest(id, metadata.Properties.Select(candidate => candidate.Id));
                 var issue = ValidationIssue.Warning(
                     IssueCodes.UnknownProperty,
                     $"{metadata.Widget.Name} has no property \"{id}\"; it is ignored.",
-                    "Remove it, or check its spelling.");
+                    suggestion is null ? "Remove it, or check its spelling." : $"Did you mean \"{suggestion}\"? Otherwise remove it.");
                 issues.Add(issue.AtPath(id));
             }
             else if (node is not null && PropertyValues.TryFromJson(property, node, out var value))

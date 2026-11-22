@@ -49,6 +49,16 @@ public sealed class TestKitTests
     }
 
     [Fact]
+    public void Harness_Always_ReadsTextDocuments()
+    {
+        var harness = new WidgetTestHarness<TextSourceWidget>();
+
+        var parsers = harness.Context.Services.GetRequiredService<DocumentParserRegistry>();
+
+        Assert.IsType<PlainTextDocumentParser>(parsers.Find("sample.md"));
+    }
+
+    [Fact]
     public void Harness_ConfigureServices_AddsServices()
     {
         var harness = new WidgetTestHarness<TextSourceWidget>(configureServices: services => services.AddSingleton(new Uri("http://localhost:11434")));
