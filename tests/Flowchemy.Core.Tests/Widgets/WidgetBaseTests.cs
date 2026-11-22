@@ -2,6 +2,7 @@ using Flowchemy.Core.Data;
 using Flowchemy.Core.Tests.SampleWidgets;
 using Flowchemy.Core.Widgets;
 using Flowchemy.TestKit;
+using Flowchemy.TestKit.SampleWidgets;
 using Microsoft.Extensions.Logging;
 
 namespace Flowchemy.Core.Tests.Widgets;

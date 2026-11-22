@@ -2,12 +2,14 @@ using Flowchemy.Core.Catalog;
 using Flowchemy.Core.Data;
 using Flowchemy.Core.Tests.SampleWidgets;
 using Flowchemy.Core.Widgets;
+using Flowchemy.TestKit.SampleWidgets;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowchemy.Core.Tests.Catalog;
 
 public sealed class WidgetCatalogTests
 {
+    // The sample widgets of this assembly plus the shared ones in the TestKit.
     private static readonly string[] SampleTypeIds =
     [
         "test.everything", "test.failing", "test.limits", "test.refusing", "test.shouting",
@@ -74,9 +76,9 @@ public sealed class WidgetCatalogTests
     }
 
     [Fact]
-    public void FromAssemblies_TestAssembly_FindsOnlyTheUsableSampleWidgets()
+    public void FromAssemblies_TestAssemblies_FindsOnlyTheUsableSampleWidgets()
     {
-        var catalog = WidgetCatalog.FromAssemblies([typeof(TextSourceWidget).Assembly]);
+        var catalog = WidgetCatalog.FromAssemblies([typeof(TextSourceWidget).Assembly, typeof(FailingWidget).Assembly]);
 
         Assert.Equal(SampleTypeIds, catalog.Descriptors.Select(descriptor => descriptor.TypeId).Order(StringComparer.Ordinal));
     }
@@ -86,6 +88,7 @@ public sealed class WidgetCatalogTests
     {
         var services = new ServiceCollection()
             .AddFlowchemyWidgets(typeof(TextSourceWidget).Assembly)
+            .AddFlowchemyWidgets(typeof(FailingWidget).Assembly)
             .AddFlowchemyWidgets(typeof(TextSourceWidget).Assembly);
         using var provider = services.BuildServiceProvider();
 
