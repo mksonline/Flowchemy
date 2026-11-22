@@ -34,6 +34,7 @@
 | Whole solution | 90% | 85% |
 
 - Exclusions only with `[ExcludeFromCodeCoverage(Justification = "…")]`, for generated or bootstrap code.
+- Test projects get their runner and coverage packages from `tests/Directory.Build.props`, so a test `.csproj` lists only its project references and any extra packages (DEC-022).
 
 ## Dependencies
 - Versions live in `Directory.Packages.props` (central package management); project files never specify versions.

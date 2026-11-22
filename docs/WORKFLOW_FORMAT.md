@@ -115,12 +115,13 @@ Unknown widget type "flowchemy.promt-template".
 | FCH4002 | error | Link goes from an input or to an output | Swap `from` and `to`. |
 | FCH4003 | error | Incompatible data types | Link a compatible port or add a converting widget. |
 | FCH4004 | error | Too many links into a single-value input | Remove the extra links or use a widget that accepts several. |
-| FCH4005 | error | Cycle (lists the widgets involved) | Remove one link in the cycle. |
+| FCH4005 | error | Cycle (shows its route, e.g. `a → b → a`; one cycle at a time) | Remove one link in the cycle. |
 | FCH4006 | warning | Required input not linked | Link an upstream widget to it. |
+| FCH4007 | error | More widgets than a run allows (runs only) | Split the workflow, or raise `Flowchemy:Limits:MaxWidgetsPerRun`. |
 | FCH5001 | warning | Credential not found in this workspace | Create a credential with that name, or pick another one in the widget. |
 | FCH5002 | warning | File not found in this workspace | Upload the file in the Document Loader. |
 
-On **run**, FCH4006, FCH5001 and FCH5002 are errors. New codes are added here in the same change that introduces them, each with a test.
+On **run**, FCH4006, FCH5001 and FCH5002 are errors. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 
 ## 6. Versioning and migrations
 - `formatVersion` describes the document structure. The reader supports every earlier version through a chain of `IFormatMigration`s; the writer always writes the current version.

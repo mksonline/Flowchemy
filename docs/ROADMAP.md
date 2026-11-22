@@ -28,7 +28,7 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
 - More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Anthropic, Google, AWS Bedrock.
 
 ## Platform
-- Community widget packages: load widget assemblies from NuGet packages or a plugins folder (admin-installed, signed).
+- Community widget packages: load widget assemblies from NuGet packages or a plugins folder (admin-installed, signed). Guard plugin code first: widget constructors, property setters, `Validate()` and data converters, so a faulty plugin can't break an import or a run (DEC-020).
 - PostgreSQL provider; cloud deployment guides (Azure Container Apps, AWS ECS/App Runner); shared Data Protection key storage.
 - Run history and re-runs; parallel branches; scheduling; running a workflow through the API with an API key.
 - Teams: multi-user workspaces, roles and invitations; passkeys and two-factor sign-in; OIDC.
