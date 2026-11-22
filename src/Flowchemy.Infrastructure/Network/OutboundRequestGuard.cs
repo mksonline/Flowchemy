@@ -115,7 +115,17 @@ public sealed class OutboundRequestGuard
             return false;
         }
 
-        return _options.Value.AllowPrivateNetworks || !PrivateRanges.Any(range => InRange(address, range.Network, range.PrefixLength));
+        return _options.Value.AllowPrivateNetworks || !IsLocalAddress(address);
+    }
+
+    /// <summary>Returns whether an address is on this machine or a private network: loopback, private, shared or unique local.</summary>
+    /// <param name="address">The address.</param>
+    /// <returns><see langword="true"/> for local addresses; data sent there stays on the user's own network.</returns>
+    public static bool IsLocalAddress(IPAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var unwrapped = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        return PrivateRanges.Any(range => InRange(unwrapped, range.Network, range.PrefixLength));
     }
 
     /// <summary>
@@ -125,7 +135,7 @@ public sealed class OutboundRequestGuard
     /// <param name="context">The connection the handler needs.</param>
     /// <param name="cancellationToken">Cancels the connection.</param>
     /// <returns>The connected stream.</returns>
-    /// <exception cref="HttpRequestException">Every address of the host is blocked.</exception>
+    /// <exception cref="OutboundRequestBlockedException">Every address of the host is blocked.</exception>
     public async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -133,7 +143,7 @@ public sealed class OutboundRequestGuard
         var addresses = IPAddress.TryParse(host, out var literal)
             ? [literal]
             : await _resolver.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
-        var address = addresses.FirstOrDefault(IsAllowed) ?? throw new HttpRequestException(BlockedMessage(host));
+        var address = addresses.FirstOrDefault(IsAllowed) ?? throw new OutboundRequestBlockedException(BlockedMessage(host));
 
         var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try

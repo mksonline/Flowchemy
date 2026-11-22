@@ -16,8 +16,9 @@ namespace Flowchemy.Infrastructure;
 public static class InfrastructureServiceCollectionExtensions
 {
     /// <summary>
-    /// Adds the database (SQLite in the data directory), the credential vault, the workspace file store (as
-    /// <see cref="IFileStore"/>), the outbound request guard with its guarded <see cref="HttpClient"/>, and the audit log.
+    /// Adds the database (SQLite in the data directory), the credential vault, kinds and service, the chat client
+    /// provider (as <see cref="IChatClientProvider"/>), the workspace file store (as <see cref="IFileStore"/>), the
+    /// outbound request guard with its guarded <see cref="HttpClient"/>, and the audit log.
     /// The host configures <see cref="StorageOptions"/> and <see cref="NetworkOptions"/>, registers Data Protection
     /// (for the vault) and replaces the default <see cref="IWorkspaceContext"/>, which has no workspace.
     /// </summary>
@@ -34,6 +35,13 @@ public static class InfrastructureServiceCollectionExtensions
             options.UseSqlite(provider.GetRequiredService<IOptions<StorageOptions>>().Value.ConnectionString));
 
         services.TryAddSingleton<CredentialVault>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, EchoCredentialKind>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OllamaCredentialKind>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OpenAICompatibleCredentialKind>());
+        services.TryAddSingleton<CredentialKindRegistry>();
+        services.TryAddScoped<CredentialService>();
+        services.TryAddScoped<CredentialChatClientProvider>();
+        services.TryAddScoped<IChatClientProvider>(provider => provider.GetRequiredService<CredentialChatClientProvider>());
         services.TryAddScoped<WorkspaceFileStore>();
         services.TryAddScoped<IFileStore>(provider => provider.GetRequiredService<WorkspaceFileStore>());
         services.TryAddScoped<AuditLog>();
