@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Flowchemy.Engine\Flowchemy.Engine.csproj" />
+    <ProjectReference Include="..\Flowchemy.TestKit\Flowchemy.TestKit.csproj" />
+  </ItemGroup>
+
+</Project>

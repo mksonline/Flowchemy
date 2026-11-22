@@ -1,5 +1,4 @@
 using System.Reflection;
-using Flowchemy.Core.Widgets;
 
 namespace Flowchemy.Core.Tests.Architecture;
 
@@ -14,7 +13,10 @@ public sealed class DependencyRulesTests
         // Core stays WASM-safe: the BCL and Microsoft.Extensions abstractions only; no ASP.NET Core, EF Core, UI or provider SDKs.
         ["Flowchemy.Core"] = name => IsBaseClassLibrary(name) || IsExtensionsAbstraction(name),
 
-        // The test kit builds on Core (and Engine, once it exists) and may use Microsoft.Extensions implementations.
+        // The engine builds on Core alone: no widgets, ASP.NET Core, EF Core, UI or provider SDKs.
+        ["Flowchemy.Engine"] = name => IsBaseClassLibrary(name) || name == "Flowchemy.Core" || IsExtensionsAbstraction(name),
+
+        // The test kit builds on Core (and Engine, once it needs it) and may use Microsoft.Extensions implementations.
         ["Flowchemy.TestKit"] = name =>
             IsBaseClassLibrary(name) || name == "Flowchemy.Core" || name.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal),
     };
@@ -32,21 +34,27 @@ public sealed class DependencyRulesTests
     }
 
     [Theory]
-    [InlineData("Microsoft.AspNetCore.Http")]
-    [InlineData("Microsoft.EntityFrameworkCore")]
-    [InlineData("MudBlazor")]
-    [InlineData("OllamaSharp")]
-    [InlineData("Microsoft.Extensions.AI.OpenAI")]
-    [InlineData("Microsoft.Extensions.DependencyInjection")]
-    public void CoreRule_ServerUiAndProviderAssemblies_AreRefused(string assembly)
+    [InlineData("Flowchemy.Core", "Microsoft.AspNetCore.Http")]
+    [InlineData("Flowchemy.Core", "Microsoft.EntityFrameworkCore")]
+    [InlineData("Flowchemy.Core", "MudBlazor")]
+    [InlineData("Flowchemy.Core", "OllamaSharp")]
+    [InlineData("Flowchemy.Core", "Microsoft.Extensions.AI.OpenAI")]
+    [InlineData("Flowchemy.Core", "Microsoft.Extensions.DependencyInjection")]
+    [InlineData("Flowchemy.Engine", "Flowchemy.Widgets")]
+    [InlineData("Flowchemy.Engine", "Microsoft.AspNetCore.Http")]
+    [InlineData("Flowchemy.Engine", "Microsoft.EntityFrameworkCore")]
+    [InlineData("Flowchemy.Engine", "MudBlazor")]
+    [InlineData("Flowchemy.Engine", "OllamaSharp")]
+    public void Rule_HigherLayerServerUiAndProviderAssemblies_AreRefused(string project, string assembly)
     {
-        Assert.False(AllowedReferences["Flowchemy.Core"](assembly));
+        Assert.False(AllowedReferences[project](assembly));
     }
 
-    [Fact]
-    public void CorePublicClasses_AreSealedAbstractOrStatic()
+    [Theory]
+    [MemberData(nameof(Projects))]
+    public void PublicClasses_AreSealedAbstractOrStatic(string project)
     {
-        var open = typeof(WidgetBase).Assembly.GetExportedTypes()
+        var open = Assembly.Load(project).GetExportedTypes()
             .Where(type => type.IsClass && !type.IsSealed && !type.IsAbstract)
             .Select(type => type.FullName);
 
