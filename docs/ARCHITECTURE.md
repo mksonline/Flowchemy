@@ -32,12 +32,12 @@ flowchart LR
 | `Flowchemy.Core` | workflow model, widget SDK (base class, attributes, ports, descriptors), data types and the documents → text converter, serializer, validation, service contracts, run event records (DEC-020), the built-in `EchoChatClient` (DEC-005) and `PlainTextDocumentParser` (DEC-021) | BCL, `Microsoft.Extensions.*.Abstractions`, `Microsoft.Extensions.AI.Abstractions` | ASP.NET Core, EF Core, UI libraries, provider SDKs |
 | `Flowchemy.Engine` | graph validation, ordering, execution, run events | Core | ASP.NET Core, EF Core, UI |
 | `Flowchemy.Widgets` | built-in widgets, one folder per category | Core | Engine, Infrastructure, ASP.NET Core, EF Core |
-| `Flowchemy.Infrastructure` | DbContext and migrations, credential vault, file store, document parsers, credential kinds, outbound guard | Core, EF Core, provider SDKs | Web, UI |
-| `Flowchemy.Web` | host, endpoints, Identity, security middleware, DI composition | all of the above | n/a |
-| `Flowchemy.Web.Client` | Blazor WebAssembly UI | Core, MudBlazor, canvas library | Engine, Widgets, Infrastructure |
+| `Flowchemy.Infrastructure` | DbContext and migrations, workspace scoping, credential vault, file store, credential kinds and the chat client provider, outbound guard, audit log | Core, EF Core with SQLite, Identity stores, Data Protection, `Microsoft.Extensions.*`, provider SDKs | Engine, Web, UI, ASP.NET Core HTTP |
+| `Flowchemy.Web` | host and composition root (`FlowchemyHost`), API endpoints, Identity and the static account pages, security middleware | all of the above | n/a |
+| `Flowchemy.Web.Client` | Blazor WebAssembly UI: layout, pages, the typed API client and the API request and response types (`Flowchemy.Web.Client.Api`, DEC-023) | Core, Blazor (`Microsoft.AspNetCore.Components*`, `Microsoft.JSInterop`), MudBlazor, the canvas library (M4) | Web, Engine, Widgets, Infrastructure, EF Core, Identity, Data Protection, provider SDKs |
 | `tests/Flowchemy.TestKit` | widget test harness, fakes (an Echo chat client provider using Core's `EchoChatClient`, an in-memory file store, fake widgets), fixtures | Core, Engine | n/a |
 
-Each project is created in the milestone that first gives it code: Iteration 1 · M1 created Core, TestKit and Core.Tests; M2 created Engine, Widgets and their test projects. Architecture tests in `tests/Flowchemy.Core.Tests` (`DependencyRulesTests`, DEC-018) fail when these rules are broken; each new project adds its rule there.
+Each project is created in the milestone that first gives it code: Iteration 1 · M1 created Core, TestKit and Core.Tests; M2 created Engine, Widgets and their test projects; M3 created Infrastructure, Web and Web.Client (moved forward from M4, DEC-023) and their test projects. Architecture tests in `tests/Flowchemy.Core.Tests` (`DependencyRulesTests`, DEC-018) fail when these rules are broken; each new project adds its rule there. They check both the compiled references and the `ProjectReference` items, because the compiler drops a reference until it is used. Web, the composition root, has no reference rule, but its public classes follow the sealed rule like everyone else's.
 
 ## 3. Concepts
 | Concept | Meaning |
@@ -89,7 +89,7 @@ public interface IWidgetContext
 ## 5. Workflow model and storage
 - `ProjectDocument` → `WorkflowDocument[]` → `WidgetNode[]` + `Link[]` + viewport. Property values stay as JSON in the model, so the browser can edit any widget generically.
 - `ProjectSerializer.Write` produces the canonical file (2-space indent, LF, fields in format order, relaxed escaping per DEC-019); `ProjectSerializer.Read` never throws for bad input: it checks syntax, size and depth, then structure, and returns the issues (FCH1xxx, FCH2xxx) with the project when there are no errors. A source-generated JSON context keeps it trim-safe for the WebAssembly client.
-- **The stored workflow is the export format.** One serializer handles database storage, export and import, so they can't drift apart. Format: `docs/WORKFLOW_FORMAT.md`.
+- **The stored workflow is the export format.** One serializer handles database storage, export and import, so they can't drift apart. Format: `docs/WORKFLOW_FORMAT.md`. Core writes only whole project files so far, so creating a project stores its empty `main` workflow with the same canonical settings (LF, relaxed escaping); M4's workflow save and load moves this into a workflow-level writer in Core (DEC-006).
 - Saving sends the whole workflow document with its version; the server validates it and rejects stale versions (optimistic concurrency).
 
 ## 6. Execution (Flowchemy.Engine)
@@ -114,20 +114,23 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 5. **Limits and scope:** the limits come from `EngineOptions` (§7 configuration keys). Widgets run one at a time and the run stops at the first failure; parallel branches come later. Logs carry ids, counts and timings, never values. Widget classes, their checks and data converters are trusted like the engine itself; plugin loading must guard them (ROADMAP).
 
 ## 7. Server
-**API** under `/api/v1`, JSON, authenticated except `/healthz`, sign-in and first-run setup *(proposed)*:
+**Composition:** `Program.cs` calls `builder.AddFlowchemy()` (every service, from `Flowchemy:*` configuration), `InitializeFlowchemyStorageAsync()` (creates the data folder and applies migrations) and `app.UseFlowchemy()`. The pipeline: HTTPS and HSTS outside Development, security headers, status-code pages, the first-run redirect, authentication and authorization, the rate limiter, antiforgery, then static assets, `/healthz`, sign-out, the API and the Razor components.
+
+**API** under `/api/v1`, JSON, authenticated (401 without a session), workspace-scoped (another workspace's id is 404). Endpoints return typed results and ProblemDetails or ValidationProblemDetails (problems keyed by field id); request bodies are limited to 1 MB unless an endpoint says otherwise; every request except GET and HEAD needs the antiforgery header (DEC-024). Built in M3: projects, files, credentials and limits; the rest arrives with M4 and M5.
 | Area | Endpoints |
 |---|---|
-| Widgets | `GET /widgets` (descriptors, data types, conversions) |
-| Projects | `GET/POST /projects`, `GET/PUT/DELETE /projects/{id}` |
-| Workflows | `GET/PUT /projects/{id}/workflows/{workflowId}` (with version), `POST …/validate`, `POST …/runs` (SSE stream of run events) |
-| Import/export | `GET /projects/{id}/export`, `POST /projects/import` (issue report, plus the new project id on success) |
-| Credentials | `GET/POST /credentials`, `PUT/DELETE /credentials/{id}`, `POST /credentials/{id}/test` |
-| Files | `GET/POST /projects/{id}/files`, `DELETE /projects/{id}/files/{fileId}` |
-| User | `GET/PUT /me/settings` |
+| Projects | `GET /projects?search=` (case-insensitive, newest change first), `POST /projects` (with an empty `main` workflow), `GET/PUT/DELETE /projects/{id}` |
+| Files | `GET/POST /projects/{id}/files` (multipart field `file`), `DELETE /projects/{id}/files/{fileId}` |
+| Credentials | `GET /credential-kinds`, `GET/POST /credentials`, `PUT/DELETE /credentials/{id}`, `POST /credentials/{id}/test` (rate-limited) |
+| Limits | `GET /limits` (upload size and readable file types, which the browser checks before sending) |
+| Widgets (M4) | `GET /widgets` (descriptors, data types, conversions) |
+| Workflows (M4, M5) | `GET/PUT /projects/{id}/workflows/{workflowId}` (with version), `POST …/validate`, `POST …/runs` (SSE stream of run events) |
+| Import/export (M5) | `GET /projects/{id}/export`, `POST /projects/import` (issue report, plus the new project id on success) |
+| User (M4) | `GET/PUT /me/settings` |
 
-**Identity:** ASP.NET Core Identity with local accounts and cookie authentication. The first run asks for the admin account; self-registration is closed afterwards. The fallback authorization policy requires an authenticated user.
+**Identity:** ASP.NET Core Identity with local accounts and cookie authentication (DEC-013). `WorkspaceClaimsPrincipalFactory` adds the user's workspace as the claim `flowchemy:workspace`, which `HttpWorkspaceContext` reads for the query filters. The account pages are static server-rendered pages (`Components/Account`, DEC-025): `/setup` (only while there are no accounts; `FirstRunMiddleware` sends every page there until then), `/account/login`, `/account/lockout`, `/account/access-denied`, and `POST /account/logout`; their paths and input limits live in `AccountPages`. The fallback authorization policy requires an authenticated user.
 
-**Persistence:** EF Core with SQLite by default. Tables: Identity, `Workspaces`, `Projects`, `Workflows` (document JSON + version), `Credentials` (settings JSON + protected secret), `StoredFiles`, `AuditEvents`. A global query filter scopes every workspace-owned table to the current user's workspace.
+**Persistence:** EF Core with SQLite by default. Tables: Identity, `Workspaces`, `Projects`, `Workflows` (document JSON + version), `Credentials` (settings JSON + protected secret), `StoredFiles`, `AuditEvents`. A global query filter scopes every workspace-owned table to the current user's workspace, and saving stamps it on new rows.
 
 **Data directory** (`Flowchemy:DataDirectory`; default `App_Data` under the content root, `/data` in Docker):
 ```
@@ -136,7 +139,7 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 <data>/files/<workspaceId>/<fileId>    uploaded files under random names
 ```
 
-**Credentials:** a credential kind (`ICredentialKind`) declares its fields: non-secret (base URL) and secret (API key). Chat-capable kinds also build an `IChatClient`: Echo (offline), Ollama (OllamaSharp), OpenAI-compatible (`Microsoft.Extensions.AI.OpenAI`). Secrets are encrypted with Data Protection, never returned to the browser (`hasSecret: true` only) and never exported.
+**Credentials:** a credential kind (`ICredentialKind`) declares its fields: non-secret (base URL) and secret (API key). It also says whether it is local, tests connectivity through the outbound guard and builds an `IChatClient`: Echo (offline), Ollama (OllamaSharp), OpenAI-compatible (`Microsoft.Extensions.AI.OpenAI`); the HTTP kinds share `HttpCredentialKind`. `CredentialService` validates and stores credentials, `CredentialChatClientProvider` (the `IChatClientProvider` widgets use) finds them by name and turns provider failures into widget errors with a recommendation. Secrets are encrypted with Data Protection, never returned to the browser (`hasSecret: true` only) and never exported.
 
 **Outbound request guard:** every server-side call to a user-supplied URL is checked. Only http and https; cloud metadata addresses are always blocked; private and loopback addresses are allowed only when `Flowchemy:Network:AllowPrivateNetworks` is true (default for local installs, so Ollama works; set false for shared cloud deployments). Details in `docs/SECURITY.md`.
 
@@ -150,9 +153,13 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 | `Flowchemy:Limits:WidgetTimeoutSeconds` | 120 | per-widget timeout |
 | `Flowchemy:Limits:MaxWidgetsPerRun` | 200 | run size limit |
 | `Flowchemy:Limits:MaxPreviewLength` | 1000 | characters of each output shown in run previews |
+| `Flowchemy:Limits:JsonBytes` | 1 MB | max JSON request body |
+| `Flowchemy:Limits:SensitiveRequestsPerMinute` | 20 | rate limit per client address for sign-in, setup, credential tests, imports and runs |
 
 ## 8. Client (Flowchemy.Web.Client)
-- **Shell (Flowise-like, own visual identity):** left navigation (Projects, Credentials, Settings), top bar, light and dark themes. Account pages are static server-rendered pages styled to match.
+- **Shell (Flowise-like, own visual identity):** `MainLayout` with the left navigation (Projects, Credentials; Settings joins in M4), an app bar with the user and Sign out, and `FlowchemyTheme` (own palette, system font stack, DEC-026); the full top bar and dark theme come with the editor. Account pages are static server-rendered pages styled to match.
+- **Pages (M3):** Projects, Project (files) and Credentials. They derive from `ApiPageBase`, which loads data only once the page runs in the browser (the server prerenders a loading state), turns failed calls into the page's error message, disables buttons while a call runs, loads the sign-in page when the session expired (401) and cancels pending calls when the page goes away. Logic lives in code-behind (`*.razor.cs`), so bUnit tests cover it.
+- **API client:** `IFlowchemyApi` / `FlowchemyApi`, registered by `AddFlowchemyClient` (also used by the server for prerendering). It sends the antiforgery header on writes and throws `ApiException` (status, message, problems per field; status 0 when the server can't be reached).
 - **Editor:** holds the `WorkflowDocument` in memory, tracks unsaved changes, saves with the version, validates as you edit using the descriptors.
 - **Canvas adapter:** the diagram library sits behind Flowchemy's own canvas component, so it can be replaced without touching the rest of the UI (library choice: DEC-004).
 - **Widget panel:** opens from "+" as a floating panel or docks on the left; search; collapsible categories from the descriptors' `Category`; drag onto the canvas or click to add.
@@ -164,7 +171,7 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 |---|---|---|
 | A widget | `WidgetBase` subclass with `[Widget]`; `AddFlowchemyWidgets(assembly)` | No |
 | A data type or conversion | data type + `IDataConverter` | No |
-| An LLM or other provider | `ICredentialKind` (+ chat client factory) | No |
+| An LLM or other provider | `ICredentialKind` (fields, local or external, Test, chat client; derive from `HttpCredentialKind` for HTTP servers); `services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, MyKind>())` | No |
 | A document format | `IDocumentParser`; `services.AddSingleton<IDocumentParser, MyParser>()` | No |
 | A property editor (UI) | Blazor component registered under an editor key | No |
 | A custom node look (UI) | node renderer for a widget type | No |
@@ -173,12 +180,12 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 | A file-format upgrade | `IFormatMigration` or `IWidgetMigration` | No |
 
 ## 10. Hosting
-- **Local:** `dotnet run --project src/Flowchemy.Web`; zero configuration; data in `App_Data`.
+- **Local:** `dotnet run --project src/Flowchemy.Web`, then http://localhost:5080 (the `http` launch profile; `https` serves https://localhost:7080); zero configuration; the first visit opens the setup page; data in `src/Flowchemy.Web/App_Data` (git-ignored).
 - **Docker:** one non-root image based on the ASP.NET Core runtime; `docker compose up`; volume at `/data`; HTTP on 8080 (TLS terminated by a reverse proxy in shared deployments). Ollama on the host is reachable at `http://host.docker.internal:11434`; the compose file maps `host-gateway` so this also works on Linux.
 - **Cloud (later iterations):** the same image on Azure Container Apps or AWS ECS/App Runner; PostgreSQL; Data Protection keys in shared storage protected by Key Vault or KMS; forwarded headers; `AllowPrivateNetworks=false`.
 - **Cross-platform:** paths via `Path.Join`; case-sensitive file names; LF line endings; no Windows-only APIs (analyzer CA1416 stays on).
 
 ## 11. Quality
 - One test project per source project; `Flowchemy.TestKit` for shared fakes, fixtures and the widget harness.
-- Architecture tests for the dependency rules; security tests for every endpoint (401 when unauthenticated, 404 across workspaces).
+- Architecture tests for the dependency rules; security tests for every endpoint (401 when unauthenticated, 404 across workspaces). `Flowchemy.Web.Tests` runs the real server in memory (`WebApplicationFactory`, Production environment over HTTPS); `Flowchemy.Web.Client.Tests` renders the pages with bUnit over a fake API.
 - `scripts/check.cs` runs build, tests and coverage gates locally. CI (GitHub Actions) builds and tests on Ubuntu, Windows and macOS, and enforces the coverage gates on Ubuntu.

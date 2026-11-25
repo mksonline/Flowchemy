@@ -26,28 +26,30 @@ Please don't open a public issue. Use **Report a vulnerability** on the reposito
 
 ## 3. Controls
 ### Identity and access
-- ASP.NET Core Identity. Passwords at least 12 characters (length over composition rules); lockout after 5 failures for 15 minutes.
-- First-run setup creates the admin account; self-registration is closed afterwards.
-- Cookies: HttpOnly, Secure, SameSite=Strict, sliding expiry (8 hours by default).
-- Antiforgery validation on every state-changing request, forms and API alike.
-- Fallback authorization policy = authenticated user. Anonymous endpoints are explicit: `/healthz`, sign-in, first-run setup.
-- Workspace isolation through EF Core global query filters; another workspace's id returns 404; integration tests per endpoint.
+- ASP.NET Core Identity (DEC-013). Passwords at least 12 characters (length over composition rules); lockout after 5 failures for 15 minutes.
+- First-run setup (`/setup`) creates the admin account, its workspace and an Echo credential, and exists only while there are no accounts: every page redirects there until then, and it answers 404 afterwards (DEC-025). Self-registration doesn't exist.
+- Sign-in shows one message for an unknown email and a wrong password. The return address must be a local path without control characters (`LocalUrl`), so the page can't redirect elsewhere. Emails and passwords are limited to 256 characters.
+- Cookie `Flowchemy.Auth`: HttpOnly, SameSite=Strict, sliding expiry of 8 hours, and Secure everywhere except the Development environment, where `SameAsRequest` lets plain-HTTP localhost work (owner decision Q6). The antiforgery cookie follows the same rule.
+- Antiforgery on every state-changing request: forms carry Blazor's form token; the WebAssembly client sends the page's token in the `X-XSRF-TOKEN` header, which an endpoint filter checks on every request except GET and HEAD under `/api/v1` and on sign-out (DEC-024).
+- Fallback authorization policy = authenticated user. Anonymous on purpose: `/healthz`, the account pages (setup, sign-in, lockout, access denied) and static assets (the WebAssembly app holds no secrets). API requests without a session get 401, not a redirect.
+- Workspace isolation through EF Core global query filters on the workspace claim; another workspace's id returns 404; integration tests per endpoint.
 - Passkeys and two-factor sign-in: roadmap.
 
 ### Input and output
-- Size limits: import 5 MB, upload 20 MB, other JSON bodies 1 MB; JSON max depth 64; strongly typed binding only, with no polymorphic deserialization unless the types are allowlisted.
-- Uploads: per-parser extension allowlist; stored under random names outside the web root; served only through authorized endpoints as attachments.
+- Size limits (`Flowchemy:Limits`): import 5 MB, upload 20 MB, other JSON bodies 1 MB; JSON max depth 64; strongly typed binding only, with no polymorphic deserialization unless the types are allowlisted. The browser reads the upload rules from `GET /api/v1/limits`, so the server's configuration is the only place they're set.
+- Uploads: per-parser extension allowlist (`.md`, `.txt`); not empty; the file name is cut to its last segment, whichever separator the browser used, and names with control characters are refused; stored under random names in `<data>/files/<workspaceId>/`, outside the web root. They aren't served back yet; a download endpoint will serve them as attachments.
 - Output: Razor encoding everywhere; never `MarkupString` for user, document or LLM content; Markdown rendering (when added) goes through an HTML sanitizer.
 - Errors: ProblemDetails with a correlation id; no stack traces or internal messages outside Development.
 
 ### Browser hardening
-- HTTPS and HSTS outside Development; behind a TLS-terminating proxy, forwarded headers from known proxies only.
-- Headers: Content-Security-Policy, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, a minimal `Permissions-Policy`, `frame-ancestors 'none'`.
-- Starting CSP: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`. WebAssembly needs `'wasm-unsafe-eval'`; MudBlazor needs inline styles. Anything else Blazor needs is allowed by hash or nonce rather than `'unsafe-inline'` for scripts. Iteration 1 finalizes the policy and covers it with a test.
+- HTTPS redirection and HSTS outside Development. Behind a TLS-terminating proxy, forwarded headers must come from known proxies only; that configuration arrives with Docker in M6, and until then the rate limiter sees the proxy's address.
+- Every response, including errors and static files, carries (`SecurityHeadersMiddleware`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()` and the CSP below.
+- CSP (final, spike S2): `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`. WebAssembly needs `'wasm-unsafe-eval'`; MudBlazor needs inline styles. Scripts need no hash or nonce: Blazor's inline `<ImportMap />` is left out, and the UI uses the system font stack instead of web fonts (DEC-026). A test checks the policy.
+- Secret fields in forms say `autocomplete="new-password"`, so the browser never fills the Flowchemy password into, say, an API key field.
 
 ### Secrets
-- Credential secrets are encrypted with Data Protection (purpose `Flowchemy.Credentials.v1`); the key ring lives in `<data>/keys`.
-- On Linux and in Docker the key ring isn't encrypted at rest by default: protect the data volume. Shared or cloud deployments protect the keys with a certificate or Key Vault/KMS.
+- Credential secrets are encrypted with Data Protection (purpose `Flowchemy.Credentials.v1`); the key ring lives in `<data>/keys`. The API returns `hasSecret`, never a value; a secret left empty in an edit keeps its saved value, and the browser never receives one.
+- The key ring isn't encrypted at rest (Flowchemy uses no OS-specific key protection): protect the data folder or volume. Shared or cloud deployments protect the keys with a certificate or Key Vault/KMS.
 - No secrets in committed configuration: use environment variables, or user-secrets in development.
 - Logging uses message templates and ids. Never log credential values, cookies, tokens, prompts or document contents; log sizes and ids instead.
 
@@ -59,8 +61,8 @@ One `HttpClient` pipeline for user-supplied URLs:
 - Private and loopback ranges are blocked unless `Flowchemy:Network:AllowPrivateNetworks` is true (the local default, so Ollama works).
 
 ### Rate limiting and audit
-- ASP.NET Core rate limiter on sign-in, setup, import, runs and credential tests.
-- `AuditEvents`: sign-in success and failure, lockout, setup, credential create/update/delete, import, project deletion. No secrets.
+- ASP.NET Core rate limiter, a fixed window per client address: `Flowchemy:Limits:SensitiveRequestsPerMinute` (20) per policy for sign-in, setup and credential tests; the import and runs policies are registered for M5. Rejections get 429.
+- `AuditEvents`: setup, sign-in success and failure, lockout, credential create/update/delete and project deletion; imports join in M5. No secrets; subjects (such as a sign-in email) are cut to 256 characters.
 
 ### Containers and supply chain
 - Non-root user, minimal runtime image, health check, no secrets baked in, `/data` volume, read-only root file system where possible.
@@ -95,4 +97,5 @@ Known traps: FluentAssertions 8+, AutoMapper 15+ and MediatR 13+ moved to commer
 ## 7. Security testing
 - Every endpoint: unauthenticated → 401; another workspace → 404; invalid input → 400 with ProblemDetails.
 - Dedicated tests for headers and CSP, cookie flags, lockout, the SSRF guard (blocked ranges, a host name resolving to a blocked address), import limits, upload path handling, and secret scrubbing (no secret in any API response, log or export).
+- Where they live: `tests/Flowchemy.Web.Tests` runs the real server in memory (`WebApplicationFactory`, Production environment over HTTPS, a temporary data folder, no private networks) for the endpoint, account, header, antiforgery, rate-limit, upload and secret tests; `tests/Flowchemy.Infrastructure.Tests` covers the SSRF guard, the vault and workspace isolation in the database.
 - `/audit` (security reviewer) before closing every iteration.

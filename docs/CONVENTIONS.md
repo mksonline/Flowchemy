@@ -4,7 +4,7 @@
 
 ## C#
 - Nullable on; warnings are errors; file-scoped namespaces; one public type per file; folder = namespace.
-- `sealed` unless designed for inheritance; records for immutable data and DTOs; `required`/`init` for mandatory data.
+- `sealed` unless designed for inheritance; records for immutable data and DTOs; `required`/`init` for mandatory data. Razor code-behind classes are `public sealed partial`: the architecture test can't tell them from generated components, so this one is on us.
 - Async all the way: `Async` suffix; `CancellationToken cancellationToken` as the last parameter and passed on; never `.Result` or `.Wait()`.
 - Constructor injection for services. Widgets are the exception: they get services from the run context.
 - Time through `TimeProvider`; security-relevant randomness through `RandomNumberGenerator`.
@@ -43,6 +43,8 @@
 ## UI
 - MudBlazor components and the shared theme; styles in `.razor.css`; JavaScript interop only in the canvas module.
 - Every interactive element is labelled and reachable by keyboard.
+- Pages that call the API derive from `ApiPageBase` (`@inherits ApiPageBase`): load data in `LoadAsync`, wrap other calls in `RunAsync`, pass `PageToken` to every call, and disable buttons while `Busy`.
+- API request and response types live in `Flowchemy.Web.Client.Api` and end in `Dto`.
 
 ## Git
 - One branch per iteration: `iteration/<N>-<slug>`; merged to `main` by pull request at close; tagged `iteration-<N>`.

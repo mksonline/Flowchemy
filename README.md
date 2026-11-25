@@ -10,13 +10,13 @@ Flowchemy is an open-source (Apache-2.0), Flowise-style workflow builder built w
 Extensible by design (new widgets without touching the core) · secure by default · sovereign AI (local LLMs, no telemetry) · human-readable import/export · cross-platform · small, well-tested code. Full list: [docs/PRINCIPLES.md](docs/PRINCIPLES.md).
 
 ## Quick start
-Available at the end of Iteration 1:
+Run it locally with the [.NET 10 SDK](https://dotnet.microsoft.com/download):
 ```bash
-docker compose up --build                  # then open http://localhost:8080
-# or, with the .NET 10 SDK:
-dotnet run --project src/Flowchemy.Web
+dotnet run --project src/Flowchemy.Web     # then open http://localhost:5080
 ```
-Optional: [Ollama](https://ollama.com) for local models.
+The first visit asks you to create the administrator account. Then you can create projects, upload `.md` and `.txt` files, and add credentials (Echo works offline; [Ollama](https://ollama.com) for local models; any OpenAI-compatible server). Data is kept in `src/Flowchemy.Web/App_Data`; delete that folder to start over.
+
+The workflow editor arrives later in Iteration 1, and so does Docker (`docker compose up --build`, then http://localhost:8080).
 
 ## Documentation
 | Doc | What's in it |
