@@ -10,13 +10,14 @@ Flowchemy is an open-source (Apache-2.0), Flowise-style workflow builder built w
 Extensible by design (new widgets without touching the core) · secure by default · sovereign AI (local LLMs, no telemetry) · human-readable import/export · cross-platform · small, well-tested code. Full list: [docs/PRINCIPLES.md](docs/PRINCIPLES.md).
 
 ## Quick start
-Run it locally with the [.NET 10 SDK](https://dotnet.microsoft.com/download):
+Run it locally with the [.NET 10 SDK](https://dotnet.microsoft.com/download). Flowchemy serves only HTTPS, with the .NET development certificate for now; trust it once per machine:
 ```bash
-dotnet run --project src/Flowchemy.Web     # then open http://localhost:5080
+dotnet dev-certs https --trust
+dotnet run --project src/Flowchemy.Web     # then open https://localhost:7080
 ```
-The first visit asks you to create the administrator account. Then you can create projects, upload `.md` and `.txt` files, and add credentials (Echo works offline; [Ollama](https://ollama.com) for local models; any OpenAI-compatible server). Data is kept in `src/Flowchemy.Web/App_Data`; delete that folder to start over.
+The first visit asks you to create the administrator account. Then you can add projects (shown as tiles or a list), upload `.md` and `.txt` files, add credentials (Echo works offline; [Ollama](https://ollama.com) for local models; any OpenAI-compatible server) and switch between the light and dark themes. Data is kept in `src/Flowchemy.Web/App_Data`; delete that folder to start over.
 
-The workflow editor arrives later in Iteration 1, and so does Docker (`docker compose up --build`, then http://localhost:8080).
+The workflow editor arrives later in Iteration 1, and so does Docker (`docker compose up --build`, over HTTPS with a self-signed certificate).
 
 ## Documentation
 | Doc | What's in it |

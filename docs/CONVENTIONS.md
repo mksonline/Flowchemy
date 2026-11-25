@@ -45,6 +45,8 @@
 - Every interactive element is labelled and reachable by keyboard.
 - Pages that call the API derive from `ApiPageBase` (`@inherits ApiPageBase`): load data in `LoadAsync`, wrap other calls in `RunAsync`, pass `PageToken` to every call, and disable buttons while `Busy`.
 - API request and response types live in `Flowchemy.Web.Client.Api` and end in `Dto`.
+- Components that several pages use live in `Flowchemy.Web.Client.Components`; a dialog opens through a static `ShowAsync` on its component, which returns the result or `null` when cancelled.
+- Choices the user should keep (theme, views) are preferences (DEC-028): read `UserPreferencesState.Current`, change them with `SaveAsync`.
 
 ## Git
 - One branch per iteration: `iteration/<N>-<slug>`; merged to `main` by pull request at close; tagged `iteration-<N>`.

@@ -37,7 +37,8 @@ scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run s
 *Still to come in Iteration 1: Docker (M6).*
 - Full check (build, all tests, coverage gates, compact summary): `dotnet run scripts/check.cs`
 - Inner loop: `dotnet build Flowchemy.slnx -v q`, then the affected test project with a filter, e.g. `dotnet test tests/Flowchemy.Core.Tests --filter "FullyQualifiedName~Serialization"`
-- Run: `dotnet run --project src/Flowchemy.Web`, then http://localhost:5080 (first run: setup page; data in `src/Flowchemy.Web/App_Data`, delete it to start over) · Docker: `docker compose up --build`
+- Run: `dotnet run --project src/Flowchemy.Web`, then https://localhost:7080 (HTTPS only; once per machine: `dotnet dev-certs https --trust`; first run: setup page; data in `src/Flowchemy.Web/App_Data`, delete it to start over) · Docker: `docker compose up --build`
+- While the app runs it locks `src/Flowchemy.Web/bin`: stop it before `scripts/check.cs`, or build elsewhere with `--artifacts-path <folder>`
 - Migrations: `dotnet tool restore`, then `dotnet tool run dotnet-ef migrations add <Name> --project src/Flowchemy.Infrastructure`
 - Format: `dotnet format Flowchemy.slnx`
 

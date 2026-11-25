@@ -114,23 +114,23 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 5. **Limits and scope:** the limits come from `EngineOptions` (§7 configuration keys). Widgets run one at a time and the run stops at the first failure; parallel branches come later. Logs carry ids, counts and timings, never values. Widget classes, their checks and data converters are trusted like the engine itself; plugin loading must guard them (ROADMAP).
 
 ## 7. Server
-**Composition:** `Program.cs` calls `builder.AddFlowchemy()` (every service, from `Flowchemy:*` configuration), `InitializeFlowchemyStorageAsync()` (creates the data folder and applies migrations) and `app.UseFlowchemy()`. The pipeline: HTTPS and HSTS outside Development, security headers, status-code pages, the first-run redirect, authentication and authorization, the rate limiter, antiforgery, then static assets, `/healthz`, sign-out, the API and the Razor components.
+**Composition:** `Program.cs` calls `builder.AddFlowchemy()` (every service, from `Flowchemy:*` configuration), `InitializeFlowchemyStorageAsync()` (creates the data folder and applies migrations) and `app.UseFlowchemy()`. The pipeline: HSTS outside Development, HTTPS redirection in every environment (DEC-027), security headers, status-code pages, the first-run redirect, authentication and authorization, the rate limiter, antiforgery, then static assets, `/healthz`, sign-out, the API and the Razor components.
 
-**API** under `/api/v1`, JSON, authenticated (401 without a session), workspace-scoped (another workspace's id is 404). Endpoints return typed results and ProblemDetails or ValidationProblemDetails (problems keyed by field id); request bodies are limited to 1 MB unless an endpoint says otherwise; every request except GET and HEAD needs the antiforgery header (DEC-024). Built in M3: projects, files, credentials and limits; the rest arrives with M4 and M5.
+**API** under `/api/v1`, JSON, authenticated (401 without a session), workspace-scoped (another workspace's id is 404). Endpoints return typed results and ProblemDetails or ValidationProblemDetails (problems keyed by field id); request bodies are limited to 1 MB unless an endpoint says otherwise; every request except GET and HEAD needs the antiforgery header (DEC-024). Built in M3: projects, files, credentials and limits; M3.1 added paging and preferences; the rest arrives with M4 and M5.
 | Area | Endpoints |
 |---|---|
-| Projects | `GET /projects?search=` (case-insensitive, newest change first), `POST /projects` (with an empty `main` workflow), `GET/PUT/DELETE /projects/{id}` |
+| Projects | `GET /projects?search=&page=&pageSize=` (case-insensitive, newest change first; a page of up to 100, default 12, with the total; past the end it serves the last page; each project lists the widget types it uses, DEC-029), `POST /projects` (with an empty `main` workflow), `GET/PUT/DELETE /projects/{id}` |
 | Files | `GET/POST /projects/{id}/files` (multipart field `file`), `DELETE /projects/{id}/files/{fileId}` |
 | Credentials | `GET /credential-kinds`, `GET/POST /credentials`, `PUT/DELETE /credentials/{id}`, `POST /credentials/{id}/test` (rate-limited) |
 | Limits | `GET /limits` (upload size and readable file types, which the browser checks before sending) |
 | Widgets (M4) | `GET /widgets` (descriptors, data types, conversions) |
 | Workflows (M4, M5) | `GET/PUT /projects/{id}/workflows/{workflowId}` (with version), `POST …/validate`, `POST …/runs` (SSE stream of run events) |
 | Import/export (M5) | `GET /projects/{id}/export`, `POST /projects/import` (issue report, plus the new project id on success) |
-| User (M4) | `GET/PUT /me/settings` |
+| Preferences | `GET/PUT /preferences` (the signed-in user's theme and Projects view and page size, DEC-028; the widget panel mode joins in M4) |
 
 **Identity:** ASP.NET Core Identity with local accounts and cookie authentication (DEC-013). `WorkspaceClaimsPrincipalFactory` adds the user's workspace as the claim `flowchemy:workspace`, which `HttpWorkspaceContext` reads for the query filters. The account pages are static server-rendered pages (`Components/Account`, DEC-025): `/setup` (only while there are no accounts; `FirstRunMiddleware` sends every page there until then), `/account/login`, `/account/lockout`, `/account/access-denied`, and `POST /account/logout`; their paths and input limits live in `AccountPages`. The fallback authorization policy requires an authenticated user.
 
-**Persistence:** EF Core with SQLite by default. Tables: Identity, `Workspaces`, `Projects`, `Workflows` (document JSON + version), `Credentials` (settings JSON + protected secret), `StoredFiles`, `AuditEvents`. A global query filter scopes every workspace-owned table to the current user's workspace, and saving stamps it on new rows.
+**Persistence:** EF Core with SQLite by default. Tables: Identity (the user row also keeps the user's preferences as JSON, DEC-028), `Workspaces`, `Projects`, `Workflows` (document JSON + version), `Credentials` (settings JSON + protected secret), `StoredFiles`, `AuditEvents`. A global query filter scopes every workspace-owned table to the current user's workspace, and saving stamps it on new rows.
 
 **Data directory** (`Flowchemy:DataDirectory`; default `App_Data` under the content root, `/data` in Docker):
 ```
@@ -157,13 +157,16 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 | `Flowchemy:Limits:SensitiveRequestsPerMinute` | 20 | rate limit per client address for sign-in, setup, credential tests, imports and runs |
 
 ## 8. Client (Flowchemy.Web.Client)
-- **Shell (Flowise-like, own visual identity):** `MainLayout` with the left navigation (Projects, Credentials; Settings joins in M4), an app bar with the user and Sign out, and `FlowchemyTheme` (own palette, system font stack, DEC-026); the full top bar and dark theme come with the editor. Account pages are static server-rendered pages styled to match.
-- **Pages (M3):** Projects, Project (files) and Credentials. They derive from `ApiPageBase`, which loads data only once the page runs in the browser (the server prerenders a loading state), turns failed calls into the page's error message, disables buttons while a call runs, loads the sign-in page when the session expired (401) and cancels pending calls when the page goes away. Logic lives in code-behind (`*.razor.cs`), so bUnit tests cover it.
+- **Shell (Flowise-like, own visual identity, owner decision Q10):** `MainLayout` with the left navigation (Projects, Credentials) that the menu button collapses, and a top bar with the light/dark switch and the settings menu (the signed-in account and Sign out; Settings joins in M4). `FlowchemyTheme` has Flowchemy's own light and dark palettes and the system font stack (DEC-026). Account pages are static server-rendered pages styled to match.
+- **Preferences (DEC-028):** `App.razor` reads the signed-in user's preferences on the server and passes them to `Routes` as a parameter; Blazor hands the same value to WebAssembly, where `Routes` sets `UserPreferencesState`. So the prerendered page and the app start in the user's theme, with no extra request. The theme switch and the Projects page change them through `UserPreferencesState.SaveAsync`, which shows the change at once and saves it with `PUT /api/v1/preferences`.
+- **Pages:** Projects (the landing page: coloured tiles or a list, search, Add New, rename and delete, pages of 6, 12 or 24), Project (a top bar with the way back and the rename pencil, then the files) and Credentials. They derive from `ApiPageBase`, which loads data only once the page runs in the browser (the server prerenders a loading state), turns failed calls into the page's error message, disables buttons while a call runs, loads the sign-in page when the session expired (401) and cancels pending calls when the page goes away. Logic lives in code-behind (`*.razor.cs`), so bUnit tests cover it.
+- **Shared components** (`Flowchemy.Web.Client.Components`): `ProjectDialog` (name and description, for Add New and rename), `WidgetIconList` (a project's widget icons, then "+ N more") and `WidgetIcons` (a widget's Material icon name to the MudBlazor icon, with a fallback).
 - **API client:** `IFlowchemyApi` / `FlowchemyApi`, registered by `AddFlowchemyClient` (also used by the server for prerendering). It sends the antiforgery header on writes and throws `ApiException` (status, message, problems per field; status 0 when the server can't be reached).
 - **Editor:** holds the `WorkflowDocument` in memory, tracks unsaved changes, saves with the version, validates as you edit using the descriptors.
 - **Canvas adapter:** the diagram library sits behind Flowchemy's own canvas component, so it can be replaced without touching the rest of the UI (library choice: DEC-004).
-- **Widget panel:** opens from "+" as a floating panel or docks on the left; search; collapsible categories from the descriptors' `Category`; drag onto the canvas or click to add.
-- **Node card:** header (icon, label, category colour, status badge); input ports on the left and output ports on the right, coloured by data type; basic properties inline; advanced ones under "Additional parameters".
+- **Project page (M4, Q10):** a top bar with the way back, the name and its pencil, Save and the project settings menu (Import, Export, Configuration, Duplicate); a dotted, snap-to-grid canvas with zoom in, zoom out, fit view and lock controls; a round button at the top right opens the run panel.
+- **Widget panel:** opens from the round "+" at the top left as a floating panel or docks on the left; search; collapsible categories from the descriptors' `Category`; drag onto the canvas or click to add.
+- **Node card:** header (icon, label, category colour, status badge); an Inputs section with the input ports on the left and the basic properties; advanced ones under "Additional parameters"; an Output section with the output ports on the right. Ports are coloured by data type.
 - **UI registries** (front-end extension points): property editors by editor key, node renderers by widget type, output renderers by data type.
 
 ## 9. Extension points
@@ -180,8 +183,8 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 | A file-format upgrade | `IFormatMigration` or `IWidgetMigration` | No |
 
 ## 10. Hosting
-- **Local:** `dotnet run --project src/Flowchemy.Web`, then http://localhost:5080 (the `http` launch profile; `https` serves https://localhost:7080); zero configuration; the first visit opens the setup page; data in `src/Flowchemy.Web/App_Data` (git-ignored).
-- **Docker:** one non-root image based on the ASP.NET Core runtime; `docker compose up`; volume at `/data`; HTTP on 8080 (TLS terminated by a reverse proxy in shared deployments). Ollama on the host is reachable at `http://host.docker.internal:11434`; the compose file maps `host-gateway` so this also works on Linux.
+- **Local:** `dotnet run --project src/Flowchemy.Web`, then https://localhost:7080 with the .NET development certificate (`dotnet dev-certs https --trust` once per machine); http://localhost:5080 only redirects (DEC-027); zero configuration; the first visit opens the setup page; data in `src/Flowchemy.Web/App_Data` (git-ignored).
+- **Docker (M6):** one non-root image based on the ASP.NET Core runtime; `docker compose up`; volume at `/data`; HTTPS with a self-signed certificate created in `/data` on first start unless one is supplied (a trusted certificate or a TLS proxy in shared deployments). Ollama on the host is reachable at `http://host.docker.internal:11434`; the compose file maps `host-gateway` so this also works on Linux.
 - **Cloud (later iterations):** the same image on Azure Container Apps or AWS ECS/App Runner; PostgreSQL; Data Protection keys in shared storage protected by Key Vault or KMS; forwarded headers; `AllowPrivateNetworks=false`.
 - **Cross-platform:** paths via `Path.Join`; case-sensitive file names; LF line endings; no Windows-only APIs (analyzer CA1416 stays on).
 

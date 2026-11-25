@@ -27,6 +27,16 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
 - Agents and tools, only with allowlists, approvals and sandboxing (`SECURITY.md` §4).
 - More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Anthropic, Google, AWS Bedrock.
 
+## From the owner's screenshots (Iteration 1 · Q10)
+Menu items the owner showed that wait for later, with the owner's notes:
+- **Assistants:** preset AI assistants on a local Ollama or an online API key, several of them, ready to use in any project. Credentials cover this for now; presets (credential, model, system prompt) could build on them.
+- **Tools:** custom scripts (PowerShell or Python) that projects can use. Needs sandboxing, allowlists and approvals first (`SECURITY.md` §4).
+- **Variables:** global variables that projects can use.
+- **API Keys:** global API keys that projects use by name; close to Credentials and to the public API.
+- **Document Stores:** pre-configured stores such as Google Drive, OneDrive or a local folder.
+- **Executions:** the runs of every project (see run history below).
+- **Marketplaces** and **Save as template:** see the templates gallery above.
+
 ## Platform
 - Community widget packages: load widget assemblies from NuGet packages or a plugins folder (admin-installed, signed). Guard plugin code first: widget constructors, property setters, `Validate()` and data converters, so a faulty plugin can't break an import or a run (DEC-020).
 - PostgreSQL provider; cloud deployment guides (Azure Container Apps, AWS ECS/App Runner); shared Data Protection key storage.
