@@ -3,6 +3,7 @@
     <Project Path="src/Flowchemy.Core/Flowchemy.Core.csproj" />
     <Project Path="src/Flowchemy.Engine/Flowchemy.Engine.csproj" />
     <Project Path="src/Flowchemy.Infrastructure/Flowchemy.Infrastructure.csproj" />
+    <Project Path="src/Flowchemy.Web.Client/Flowchemy.Web.Client.csproj" />
     <Project Path="src/Flowchemy.Widgets/Flowchemy.Widgets.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -10,6 +11,7 @@
     <Project Path="tests/Flowchemy.Engine.Tests/Flowchemy.Engine.Tests.csproj" />
     <Project Path="tests/Flowchemy.Infrastructure.Tests/Flowchemy.Infrastructure.Tests.csproj" />
     <Project Path="tests/Flowchemy.TestKit/Flowchemy.TestKit.csproj" />
+    <Project Path="tests/Flowchemy.Web.Client.Tests/Flowchemy.Web.Client.Tests.csproj" />
     <Project Path="tests/Flowchemy.Widgets.Tests/Flowchemy.Widgets.Tests.csproj" />
   </Folder>
 </Solution>

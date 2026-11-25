@@ -1,0 +1,62 @@
+@page "/projects/{Id:guid}"
+@attribute [Authorize]
+@inherits ApiPageBase
+
+<PageTitle>@(Project?.Name ?? "Project") · Flowchemy</PageTitle>
+
+<MudStack Spacing="3">
+    <MudLink Href="projects" id="back">← All projects</MudLink>
+
+    @if (Error is not null)
+    {
+        <MudAlert Severity="Severity.Error" id="error">@Error</MudAlert>
+    }
+
+    @if (Project is null || Limits is null)
+    {
+        @if (Error is null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="loading" />
+        }
+    }
+    else
+    {
+        <MudText Typo="Typo.h4">@Project.Name</MudText>
+        @if (Project.Description is not null)
+        {
+            <MudText id="description">@Project.Description</MudText>
+        }
+
+        <MudAlert Severity="Severity.Info" Dense="true">The workflow editor arrives in the next milestone; for now, upload the files your workflows will read.</MudAlert>
+
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.h6" GutterBottom="true">Files</MudText>
+            <MudText Typo="Typo.body2" GutterBottom="true" id="rules">@UploadRules</MudText>
+            <InputFile OnChange="UploadAsync" accept="@Accept" disabled="@Busy" aria-label="@($"Upload a file ({Accept})")" id="upload" />
+            @if (Busy)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2" id="busy" />
+            }
+
+            @if (Files.Count == 0)
+            {
+                <MudText Class="mt-3" id="no-files">No files yet.</MudText>
+            }
+            else
+            {
+                <MudList T="string" Class="mt-2">
+                    @foreach (var file in Files)
+                    {
+                        <MudListItem T="string" @key="file.Id" Icon="@Icons.Material.Filled.Description">
+                            <MudStack Row="true" AlignItems="AlignItems.Center">
+                                <MudText Class="flex-grow-1">@file.FileName <MudText Typo="Typo.caption" Inline="true">(@Size(file.Length))</MudText></MudText>
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" aria-label="@($"Delete {file.FileName}")"
+                                               OnClick="() => DeleteFileAsync(file.Id)" Disabled="Busy" id="@($"delete-{file.Id}")" />
+                            </MudStack>
+                        </MudListItem>
+                    }
+                </MudList>
+            }
+        </MudPaper>
+    }
+</MudStack>

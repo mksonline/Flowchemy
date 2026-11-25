@@ -1,0 +1,9 @@
+namespace Flowchemy.Web.Client.Api;
+
+/// <summary>A project as the API returns it.</summary>
+/// <param name="Id">The project id.</param>
+/// <param name="Name">The project name.</param>
+/// <param name="Description">An optional description.</param>
+/// <param name="CreatedAt">When it was created (UTC).</param>
+/// <param name="UpdatedAt">When it last changed (UTC).</param>
+public sealed record ProjectDto(Guid Id, string Name, string? Description, DateTime CreatedAt, DateTime UpdatedAt);

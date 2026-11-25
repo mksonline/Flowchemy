@@ -1,0 +1,254 @@
+using System.Runtime.CompilerServices;
+using Flowchemy.Web.Client.Api;
+
+namespace Flowchemy.Web.Client.Tests.TestDoubles;
+
+/// <summary>
+/// An in-memory <see cref="IFlowchemyApi"/> for page tests: it keeps the data the pages change, records every call
+/// with its cancellation token, fails a method on request, and hands out predictable ids and times.
+/// </summary>
+public sealed class FakeFlowchemyApi : IFlowchemyApi
+{
+    /// <summary>The time every created or changed item gets.</summary>
+    public static readonly DateTime Now = new(2026, 11, 1, 9, 30, 0, DateTimeKind.Utc);
+
+    private readonly Dictionary<string, Exception> _failures = new(StringComparer.Ordinal);
+    private int _lastId;
+
+    /// <summary>The projects, in the order the server returns them.</summary>
+    public List<ProjectDto> Projects { get; } = [];
+
+    /// <summary>The files per project.</summary>
+    public Dictionary<Guid, List<StoredFileDto>> Files { get; } = [];
+
+    /// <summary>The uploads received, with their content.</summary>
+    public List<(Guid ProjectId, string FileName, byte[] Content)> Uploads { get; } = [];
+
+    /// <summary>The credential kinds.</summary>
+    public List<CredentialKindDto> Kinds { get; } = [];
+
+    /// <summary>The credentials.</summary>
+    public List<CredentialDto> Credentials { get; } = [];
+
+    /// <summary>Every credential input received by create and update, in order.</summary>
+    public List<CredentialInputDto> SavedCredentials { get; } = [];
+
+    /// <summary>The Test result per credential; a passing result when there is none.</summary>
+    public Dictionary<Guid, CredentialTestDto> TestResults { get; } = [];
+
+    /// <summary>The limits.</summary>
+    public LimitsDto Limits { get; set; } = new(20 * 1024 * 1024, [".md", ".txt"]);
+
+    /// <summary>Every call, as its method name plus its main argument.</summary>
+    public List<string> Calls { get; } = [];
+
+    /// <summary>The cancellation token of every call, in order.</summary>
+    public List<CancellationToken> Tokens { get; } = [];
+
+    /// <summary>Replaces the project list's answer, for tests that control when it arrives.</summary>
+    public Func<string?, CancellationToken, Task<IReadOnlyList<ProjectDto>>>? ProjectsAnswer { get; set; }
+
+    /// <summary>Makes every call to <paramref name="method"/> throw <paramref name="exception"/>.</summary>
+    /// <param name="method">The method name, such as <c>nameof(IFlowchemyApi.GetProjectsAsync)</c>.</param>
+    /// <param name="exception">The failure.</param>
+    public void FailWith(string method, Exception exception) => _failures[method] = exception;
+
+    /// <summary>Lets <paramref name="method"/> work again.</summary>
+    /// <param name="method">The method name.</param>
+    public void Succeed(string method) => _failures.Remove(method);
+
+    /// <summary>A new predictable id.</summary>
+    /// <returns>The id.</returns>
+    public Guid NextId() => new(++_lastId, 0, 0, [0, 0, 0, 0, 0, 0, 0, 0]);
+
+    /// <summary>Adds a project.</summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="description">Its description.</param>
+    /// <returns>The project.</returns>
+    public ProjectDto AddProject(string name, string? description = null)
+    {
+        var project = new ProjectDto(NextId(), name, description, Now, Now);
+        Projects.Add(project);
+        return project;
+    }
+
+    /// <summary>Adds a file to a project.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="fileName">The file name.</param>
+    /// <param name="length">The size in bytes.</param>
+    /// <returns>The file.</returns>
+    public StoredFileDto AddFile(Guid projectId, string fileName, long length)
+    {
+        var file = new StoredFileDto(NextId(), fileName, length, Now);
+        FilesOf(projectId).Add(file);
+        return file;
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(string? search, CancellationToken cancellationToken)
+    {
+        Record($"GetProjects {search}", cancellationToken);
+        return ProjectsAnswer?.Invoke(search, cancellationToken)
+            ?? Task.FromResult<IReadOnlyList<ProjectDto>>(
+                [.. Projects.Where(project => string.IsNullOrWhiteSpace(search) || project.Name.Contains(search, StringComparison.OrdinalIgnoreCase))]);
+    }
+
+    /// <inheritdoc />
+    public Task<ProjectDto> GetProjectAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"GetProject {id}", cancellationToken);
+        return Task.FromResult(Projects.FirstOrDefault(project => project.Id == id) ?? throw NotFound());
+    }
+
+    /// <inheritdoc />
+    public Task<ProjectDto> CreateProjectAsync(ProjectInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"CreateProject {input.Name}|{input.Description}", cancellationToken);
+        return Task.FromResult(AddProject(input.Name, input.Description));
+    }
+
+    /// <inheritdoc />
+    public Task<ProjectDto> UpdateProjectAsync(Guid id, ProjectInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"UpdateProject {input.Name}|{input.Description}", cancellationToken);
+        var index = Projects.FindIndex(project => project.Id == id);
+        if (index < 0)
+        {
+            throw NotFound();
+        }
+
+        Projects[index] = Projects[index] with { Name = input.Name, Description = input.Description };
+        return Task.FromResult(Projects[index]);
+    }
+
+    /// <inheritdoc />
+    public Task DeleteProjectAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"DeleteProject {id}", cancellationToken);
+        Projects.RemoveAll(project => project.Id == id);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<StoredFileDto>> GetFilesAsync(Guid projectId, CancellationToken cancellationToken)
+    {
+        Record($"GetFiles {projectId}", cancellationToken);
+        return Task.FromResult<IReadOnlyList<StoredFileDto>>([.. FilesOf(projectId)]);
+    }
+
+    /// <inheritdoc />
+    public async Task<StoredFileDto> UploadFileAsync(Guid projectId, string fileName, Stream content, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        Record($"UploadFile {fileName}", cancellationToken);
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, cancellationToken);
+        Uploads.Add((projectId, fileName, buffer.ToArray()));
+        return AddFile(projectId, fileName, buffer.Length);
+    }
+
+    /// <inheritdoc />
+    public Task DeleteFileAsync(Guid projectId, Guid fileId, CancellationToken cancellationToken)
+    {
+        Record($"DeleteFile {fileId}", cancellationToken);
+        FilesOf(projectId).RemoveAll(file => file.Id == fileId);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<CredentialKindDto>> GetCredentialKindsAsync(CancellationToken cancellationToken)
+    {
+        Record("GetCredentialKinds", cancellationToken);
+        return Task.FromResult<IReadOnlyList<CredentialKindDto>>([.. Kinds]);
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<CredentialDto>> GetCredentialsAsync(CancellationToken cancellationToken)
+    {
+        Record("GetCredentials", cancellationToken);
+        return Task.FromResult<IReadOnlyList<CredentialDto>>([.. Credentials]);
+    }
+
+    /// <inheritdoc />
+    public Task<CredentialDto> CreateCredentialAsync(CredentialInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"CreateCredential {input.Name}", cancellationToken);
+        SavedCredentials.Add(input);
+        var credential = ToCredential(NextId(), input, hadSecret: false);
+        Credentials.Add(credential);
+        return Task.FromResult(credential);
+    }
+
+    /// <inheritdoc />
+    public Task<CredentialDto> UpdateCredentialAsync(Guid id, CredentialInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"UpdateCredential {input.Name}", cancellationToken);
+        SavedCredentials.Add(input);
+        var index = Credentials.FindIndex(credential => credential.Id == id);
+        if (index < 0)
+        {
+            throw NotFound();
+        }
+
+        Credentials[index] = ToCredential(id, input, Credentials[index].HasSecret);
+        return Task.FromResult(Credentials[index]);
+    }
+
+    /// <inheritdoc />
+    public Task DeleteCredentialAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"DeleteCredential {id}", cancellationToken);
+        Credentials.RemoveAll(credential => credential.Id == id);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<CredentialTestDto> TestCredentialAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"TestCredential {id}", cancellationToken);
+        return Task.FromResult(TestResults.GetValueOrDefault(id) ?? new CredentialTestDto(true, "It works.", null));
+    }
+
+    /// <inheritdoc />
+    public Task<LimitsDto> GetLimitsAsync(CancellationToken cancellationToken)
+    {
+        Record("GetLimits", cancellationToken);
+        return Task.FromResult(Limits);
+    }
+
+    private static ApiException NotFound() => new("Not Found", 404);
+
+    private static CredentialDto ToCredential(Guid id, CredentialInputDto input, bool hadSecret) => new(
+        id,
+        input.Name,
+        input.Kind,
+        input.Settings.Where(setting => setting.Value is not null).ToDictionary(setting => setting.Key, setting => setting.Value!),
+        hadSecret || input.Secrets.Count > 0,
+        input.Kind != "openai-compatible",
+        Now);
+
+    private List<StoredFileDto> FilesOf(Guid projectId)
+    {
+        if (!Files.TryGetValue(projectId, out var files))
+        {
+            files = [];
+            Files[projectId] = files;
+        }
+
+        return files;
+    }
+
+    private void Record(string call, CancellationToken cancellationToken, [CallerMemberName] string method = "")
+    {
+        Calls.Add(call);
+        Tokens.Add(cancellationToken);
+        if (_failures.TryGetValue(method, out var exception))
+        {
+            throw exception;
+        }
+    }
+}

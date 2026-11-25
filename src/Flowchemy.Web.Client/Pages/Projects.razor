@@ -1,0 +1,84 @@
+@page "/"
+@page "/projects"
+@attribute [Authorize]
+@inherits ApiPageBase
+
+<PageTitle>Projects · Flowchemy</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row="true" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h4" Class="flex-grow-1">Projects</MudText>
+        <MudTextField T="string" Value="SearchText" ValueChanged="SearchAsync" Immediate="true" DebounceInterval="300" Label="Search projects"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search" id="search" />
+    </MudStack>
+
+    @if (Error is not null)
+    {
+        <MudAlert Severity="Severity.Error" id="error">@Error</MudAlert>
+    }
+
+    <MudPaper Outlined="true" Class="pa-4">
+        <MudText Typo="Typo.h6" GutterBottom="true">New project</MudText>
+        <MudStack Row="true" AlignItems="AlignItems.Center">
+            <MudTextField @bind-Value="NewName" Immediate="true" Label="Name" MaxLength="100" id="new-name" />
+            <MudTextField @bind-Value="NewDescription" Label="Description (optional)" MaxLength="2000" id="new-description" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync"
+                       Disabled="@(Busy || string.IsNullOrWhiteSpace(NewName))" id="create">Create</MudButton>
+        </MudStack>
+    </MudPaper>
+
+    @if (Items is null)
+    {
+        @if (Error is null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="loading" />
+        }
+    }
+    else if (Items.Count == 0)
+    {
+        <MudText id="empty">@(string.IsNullOrWhiteSpace(SearchText) ? "No projects yet. Create one above." : "No project matches the search.")</MudText>
+    }
+    else
+    {
+        @foreach (var project in Items)
+        {
+            <MudPaper @key="project.Id" Outlined="true" Class="pa-4 project">
+                @if (EditingId == project.Id)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center">
+                        <MudTextField @bind-Value="EditName" Immediate="true" Label="Name" MaxLength="100" id="edit-name" />
+                        <MudTextField @bind-Value="EditDescription" Label="Description" MaxLength="2000" id="edit-description" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveEditAsync"
+                                   Disabled="@(Busy || string.IsNullOrWhiteSpace(EditName))" id="save">Save</MudButton>
+                        <MudButton OnClick="CancelEdit" id="cancel">Cancel</MudButton>
+                    </MudStack>
+                }
+                else
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center">
+                        <MudStack Spacing="0" Class="flex-grow-1">
+                            <MudLink Href="@($"projects/{project.Id}")" Typo="Typo.h6">@project.Name</MudLink>
+                            @if (project.Description is not null)
+                            {
+                                <MudText Typo="Typo.body2">@project.Description</MudText>
+                            }
+                            <MudText Typo="Typo.caption">Updated @Updated(project)</MudText>
+                        </MudStack>
+                        @if (ConfirmingDeleteId == project.Id)
+                        {
+                            <MudText Typo="Typo.body2">Delete "@project.Name" with its files?</MudText>
+                            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="() => DeleteAsync(project.Id)" Disabled="Busy" id="confirm-delete">Delete</MudButton>
+                            <MudButton OnClick="() => ConfirmingDeleteId = null" id="keep">Keep</MudButton>
+                        }
+                        else
+                        {
+                            <MudButton OnClick="() => StartEdit(project)" StartIcon="@Icons.Material.Filled.Edit" id="@($"edit-{project.Id}")">Rename</MudButton>
+                            <MudButton OnClick="() => ConfirmingDeleteId = project.Id" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" id="@($"delete-{project.Id}")">Delete</MudButton>
+                        }
+                    </MudStack>
+                }
+            </MudPaper>
+        }
+    }
+</MudStack>

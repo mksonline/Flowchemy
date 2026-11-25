@@ -1,0 +1,175 @@
+using System.Net;
+using Flowchemy.Web.Client.Api;
+using Flowchemy.Web.Client.Tests.TestDoubles;
+
+namespace Flowchemy.Web.Client.Tests.Api;
+
+/// <summary>The typed API client: paths and verbs, the antiforgery header on writes, and errors as ApiExceptions.</summary>
+public sealed class FlowchemyApiTests : IDisposable
+{
+    private static readonly Guid Id = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid FileId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly DateTime Time = new(2026, 11, 1, 9, 30, 0, DateTimeKind.Utc);
+
+    private static readonly Dictionary<string, (Func<IFlowchemyApi, CancellationToken, Task> Call, string Method, string Path, object? Answer)> Calls = new()
+    {
+        ["GetProjects"] = ((api, ct) => api.GetProjectsAsync(null, ct), "GET", "/api/v1/projects", Array.Empty<ProjectDto>()),
+        ["GetProjectsSearch"] = ((api, ct) => api.GetProjectsAsync("a b&c", ct), "GET", "/api/v1/projects?search=a%20b%26c", Array.Empty<ProjectDto>()),
+        ["GetProject"] = ((api, ct) => api.GetProjectAsync(Id, ct), "GET", $"/api/v1/projects/{Id}", Project()),
+        ["CreateProject"] = ((api, ct) => api.CreateProjectAsync(new ProjectInputDto("N", "D"), ct), "POST", "/api/v1/projects", Project()),
+        ["UpdateProject"] = ((api, ct) => api.UpdateProjectAsync(Id, new ProjectInputDto("N", null), ct), "PUT", $"/api/v1/projects/{Id}", Project()),
+        ["DeleteProject"] = ((api, ct) => api.DeleteProjectAsync(Id, ct), "DELETE", $"/api/v1/projects/{Id}", null),
+        ["GetFiles"] = ((api, ct) => api.GetFilesAsync(Id, ct), "GET", $"/api/v1/projects/{Id}/files", Array.Empty<StoredFileDto>()),
+        ["UploadFile"] = ((api, ct) => api.UploadFileAsync(Id, "notes.md", new MemoryStream("# Hi"u8.ToArray()), ct), "POST", $"/api/v1/projects/{Id}/files", new StoredFileDto(FileId, "notes.md", 4, Time)),
+        ["DeleteFile"] = ((api, ct) => api.DeleteFileAsync(Id, FileId, ct), "DELETE", $"/api/v1/projects/{Id}/files/{FileId}", null),
+        ["GetCredentialKinds"] = ((api, ct) => api.GetCredentialKindsAsync(ct), "GET", "/api/v1/credential-kinds", Array.Empty<CredentialKindDto>()),
+        ["GetCredentials"] = ((api, ct) => api.GetCredentialsAsync(ct), "GET", "/api/v1/credentials", Array.Empty<CredentialDto>()),
+        ["CreateCredential"] = ((api, ct) => api.CreateCredentialAsync(Input(), ct), "POST", "/api/v1/credentials", Credential()),
+        ["UpdateCredential"] = ((api, ct) => api.UpdateCredentialAsync(Id, Input(), ct), "PUT", $"/api/v1/credentials/{Id}", Credential()),
+        ["DeleteCredential"] = ((api, ct) => api.DeleteCredentialAsync(Id, ct), "DELETE", $"/api/v1/credentials/{Id}", null),
+        ["TestCredential"] = ((api, ct) => api.TestCredentialAsync(Id, ct), "POST", $"/api/v1/credentials/{Id}/test", new CredentialTestDto(true, "It works.", null)),
+        ["GetLimits"] = ((api, ct) => api.GetLimitsAsync(ct), "GET", "/api/v1/limits", new LimitsDto(1024, [".md"])),
+    };
+
+    private readonly RecordingHandler _handler = new();
+    private readonly HttpClient _http;
+
+    public FlowchemyApiTests() => _http = new HttpClient(_handler) { BaseAddress = new Uri("https://flowchemy.test/") };
+
+    public static TheoryData<string> CallNames => new(Calls.Keys);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [MemberData(nameof(CallNames))]
+    public async Task Call_SendsItsVerbAndPathWithTheTokenOnWrites(string name)
+    {
+        var (call, method, path, answer) = Calls[name];
+        _handler.Respond = _ => answer is null ? new HttpResponseMessage(HttpStatusCode.NoContent) : RecordingHandler.Json(answer);
+
+        await call(CreateApi("token-1"), Token);
+
+        var request = Assert.Single(_handler.Requests);
+        Assert.Equal((method, path), (request.Method.Method, request.PathAndQuery));
+        Assert.Equal(method == "GET" ? null : "token-1", request.AntiforgeryToken);
+    }
+
+    [Fact]
+    public async Task Write_PageWithoutAToken_SendsNoHeader()
+    {
+        await CreateApi(null).DeleteProjectAsync(Id, Token);
+
+        Assert.Null(Assert.Single(_handler.Requests).AntiforgeryToken);
+    }
+
+    [Fact]
+    public async Task CreateProject_Input_IsSentAsCamelCaseJson()
+    {
+        _handler.Respond = _ => RecordingHandler.Json(Project());
+
+        await CreateApi("token-1").CreateProjectAsync(new ProjectInputDto("Hello", "First"), Token);
+
+        Assert.Equal("{\"name\":\"Hello\",\"description\":\"First\"}", Assert.Single(_handler.Requests).Body);
+    }
+
+    [Fact]
+    public async Task UploadFile_File_IsSentAsTheFormFieldFile()
+    {
+        _handler.Respond = _ => RecordingHandler.Json(new StoredFileDto(FileId, "notes.md", 4, Time));
+
+        var file = await CreateApi("token-1").UploadFileAsync(Id, "notes.md", new MemoryStream("# Hi"u8.ToArray()), Token);
+
+        var body = Assert.Single(_handler.Requests).Body!;
+        Assert.Contains("name=file; filename=notes.md", body, StringComparison.Ordinal);
+        Assert.Contains("# Hi", body, StringComparison.Ordinal);
+        Assert.Equal(FileId, file.Id);
+    }
+
+    [Fact]
+    public async Task Answer_ValidationProblem_BecomesAnApiExceptionWithTheFieldProblems()
+    {
+        _handler.Respond = _ => RecordingHandler.Text(
+            "{\"title\":\"The project has problems.\",\"status\":400,\"errors\":{\"name\":[\"Enter a name.\"]}}", HttpStatusCode.BadRequest, "application/problem+json");
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").CreateProjectAsync(new ProjectInputDto("", null), Token));
+
+        Assert.Equal(("The project has problems.", 400), (exception.Message, exception.Status));
+        Assert.Equal(["Enter a name."], exception.Errors["name"]);
+    }
+
+    [Fact]
+    public async Task Answer_ProblemWithDetail_UsesTheDetail()
+    {
+        _handler.Respond = _ => RecordingHandler.Text(
+            "{\"title\":\"Bad request\",\"detail\":\"Reload the page and try again.\",\"status\":400}", HttpStatusCode.BadRequest, "application/problem+json");
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").DeleteProjectAsync(Id, Token));
+
+        Assert.Equal("Reload the page and try again.", exception.Message);
+        Assert.Empty(exception.Errors);
+    }
+
+    [Theory]
+    [InlineData("<html>Bad gateway</html>", HttpStatusCode.BadGateway, "text/html")]
+    [InlineData("", HttpStatusCode.Unauthorized, "application/json")]
+    public async Task Answer_ErrorWithoutProblemDetails_NamesTheStatus(string body, HttpStatusCode status, string mediaType)
+    {
+        _handler.Respond = _ => RecordingHandler.Text(body, status, mediaType);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetProjectsAsync(null, Token));
+
+        Assert.Equal(($"The server answered {(int)status}.", (int)status), (exception.Message, exception.Status));
+    }
+
+    [Fact]
+    public async Task Answer_NullBody_IsAnError()
+    {
+        _handler.Respond = _ => RecordingHandler.Text("null", HttpStatusCode.OK);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetLimitsAsync(Token));
+
+        Assert.Equal("The server sent an empty answer.", exception.Message);
+    }
+
+    [Fact]
+    public async Task Send_ServerUnreachable_IsAnApiExceptionWithoutStatus()
+    {
+        var failure = new HttpRequestException("No connection could be made.");
+        _handler.Respond = _ => throw failure;
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetProjectsAsync(null, Token));
+
+        Assert.Equal(ApiException.Unreachable, exception.Status);
+        Assert.StartsWith("Flowchemy can't reach the server.", exception.Message, StringComparison.Ordinal);
+        Assert.Same(failure, exception.InnerException);
+    }
+
+    [Fact]
+    public async Task Send_ServerTooSlow_IsAnApiExceptionWithoutStatus()
+    {
+        _handler.Respond = _ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetProjectsAsync(null, Token));
+
+        Assert.Equal((ApiException.Unreachable, "The server took too long to answer. Try again."), (exception.Status, exception.Message));
+    }
+
+    [Fact]
+    public async Task Send_CallerCancels_ThrowsTheCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateApi("token-1").GetProjectsAsync(null, cancellation.Token));
+    }
+
+    public void Dispose() => _http.Dispose();
+
+    private static ProjectDto Project() => new(Id, "N", null, Time, Time);
+
+    private static CredentialDto Credential() => new(Id, "Echo", "echo", new Dictionary<string, string>(), false, true, Time);
+
+    private static CredentialInputDto Input() => new("Echo", "echo", new Dictionary<string, string?>(), new Dictionary<string, string?>());
+
+    private FlowchemyApi CreateApi(string? token) => new(_http, new FakeAntiforgery(token));
+}

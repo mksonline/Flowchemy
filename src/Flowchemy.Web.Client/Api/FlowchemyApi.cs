@@ -1,0 +1,149 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Components.Forms;
+
+namespace Flowchemy.Web.Client.Api;
+
+/// <summary>
+/// The <see cref="IFlowchemyApi"/> over HTTP. The sign-in cookie goes with every request; state-changing requests also
+/// carry the antiforgery token Blazor gives the page, in the <see cref="AntiforgeryHeader"/> header.
+/// </summary>
+/// <param name="http">An HTTP client whose base address is the app's origin.</param>
+/// <param name="antiforgery">Supplies the page's antiforgery token.</param>
+public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antiforgery) : IFlowchemyApi
+{
+    /// <summary>The header the server reads the antiforgery token from.</summary>
+    public const string AntiforgeryHeader = "X-XSRF-TOKEN";
+
+    private const string Root = "api/v1/";
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(string? search, CancellationToken cancellationToken) =>
+        SendAsync<IReadOnlyList<ProjectDto>>(
+            HttpMethod.Get, string.IsNullOrWhiteSpace(search) ? "projects" : $"projects?search={Uri.EscapeDataString(search)}", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ProjectDto> GetProjectAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<ProjectDto>(HttpMethod.Get, $"projects/{id}", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ProjectDto> CreateProjectAsync(ProjectInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<ProjectDto>(HttpMethod.Post, "projects", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ProjectDto> UpdateProjectAsync(Guid id, ProjectInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<ProjectDto>(HttpMethod.Put, $"projects/{id}", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteProjectAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"projects/{id}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<StoredFileDto>> GetFilesAsync(Guid projectId, CancellationToken cancellationToken) =>
+        SendAsync<IReadOnlyList<StoredFileDto>>(HttpMethod.Get, $"projects/{projectId}/files", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<StoredFileDto> UploadFileAsync(Guid projectId, string fileName, Stream content, CancellationToken cancellationToken)
+    {
+        var form = new MultipartFormDataContent { { new StreamContent(content), "file", fileName } };
+        return SendAsync<StoredFileDto>(HttpMethod.Post, $"projects/{projectId}/files", form, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task DeleteFileAsync(Guid projectId, Guid fileId, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"projects/{projectId}/files/{fileId}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<CredentialKindDto>> GetCredentialKindsAsync(CancellationToken cancellationToken) =>
+        SendAsync<IReadOnlyList<CredentialKindDto>>(HttpMethod.Get, "credential-kinds", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<CredentialDto>> GetCredentialsAsync(CancellationToken cancellationToken) =>
+        SendAsync<IReadOnlyList<CredentialDto>>(HttpMethod.Get, "credentials", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<CredentialDto> CreateCredentialAsync(CredentialInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<CredentialDto>(HttpMethod.Post, "credentials", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<CredentialDto> UpdateCredentialAsync(Guid id, CredentialInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<CredentialDto>(HttpMethod.Put, $"credentials/{id}", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteCredentialAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"credentials/{id}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<CredentialTestDto> TestCredentialAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<CredentialTestDto>(HttpMethod.Post, $"credentials/{id}/test", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<LimitsDto> GetLimitsAsync(CancellationToken cancellationToken) =>
+        SendAsync<LimitsDto>(HttpMethod.Get, "limits", null, cancellationToken);
+
+    // A call whose answer has a JSON body.
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken)
+    {
+        using var response = await SendCoreAsync(method, path, content, cancellationToken).ConfigureAwait(false);
+        return await response.Content.ReadFromJsonAsync<T>(JsonSerializerOptions.Web, cancellationToken).ConfigureAwait(false)
+            ?? throw new ApiException("The server sent an empty answer.", (int)response.StatusCode);
+    }
+
+    // A call whose answer has no body, such as a delete.
+    private async Task SendAsync(HttpMethod method, string path, CancellationToken cancellationToken) =>
+        (await SendCoreAsync(method, path, null, cancellationToken).ConfigureAwait(false)).Dispose();
+
+    // Sends the request with the antiforgery token on writes; failures become ApiExceptions.
+    private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(method, Root + path) { Content = content };
+        if (method != HttpMethod.Get && antiforgery.GetAntiforgeryToken() is { } token)
+        {
+            request.Headers.Add(AntiforgeryHeader, token.Value);
+        }
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException exception)
+        {
+            throw new ApiException("Flowchemy can't reach the server. Check the connection and try again.", ApiException.Unreachable, innerException: exception);
+        }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ApiException("The server took too long to answer. Try again.", ApiException.Unreachable, innerException: exception);
+        }
+
+        if (response.IsSuccessStatusCode)
+        {
+            return response;
+        }
+
+        using (response)
+        {
+            throw await ToExceptionAsync(response, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<ApiException> ToExceptionAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var status = (int)response.StatusCode;
+        Problem? problem = null;
+        try
+        {
+            problem = await response.Content.ReadFromJsonAsync<Problem>(JsonSerializerOptions.Web, cancellationToken).ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            // Not a ProblemDetails body (an empty 401, or a proxy's HTML page); fall back to the status.
+        }
+
+        var message = problem?.Detail ?? problem?.Title ?? $"The server answered {status}.";
+        return new ApiException(message, status, problem?.Errors);
+    }
+
+    /// <summary>The parts of a ProblemDetails body the pages use.</summary>
+    private sealed record Problem(string? Title, string? Detail, Dictionary<string, string[]>? Errors);
+}
