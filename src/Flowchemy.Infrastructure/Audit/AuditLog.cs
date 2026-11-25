@@ -9,7 +9,8 @@ public sealed class AuditLog(FlowchemyDbContext db, TimeProvider timeProvider)
 {
     /// <summary>
     /// Records an event. It saves the request's database, so the event commits together with any change it describes
-    /// that is still pending, such as a new credential.
+    /// that is still pending, such as a new credential. Subjects come from user input, so they are cut to
+    /// <see cref="AuditEvent.MaxSubjectLength"/> characters.
     /// </summary>
     /// <param name="entry">The event.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
@@ -23,7 +24,7 @@ public sealed class AuditLog(FlowchemyDbContext db, TimeProvider timeProvider)
             Type = entry.Type,
             UserId = entry.UserId,
             WorkspaceId = entry.WorkspaceId,
-            Subject = entry.Subject,
+            Subject = entry.Subject is { Length: > AuditEvent.MaxSubjectLength } subject ? subject[..AuditEvent.MaxSubjectLength] : entry.Subject,
             IpAddress = entry.IpAddress,
         });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

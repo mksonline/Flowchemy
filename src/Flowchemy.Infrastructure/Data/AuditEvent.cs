@@ -6,6 +6,9 @@ public sealed class AuditEvent
     /// <summary>The longest event type.</summary>
     public const int MaxTypeLength = 64;
 
+    /// <summary>The longest subject the audit log keeps; longer ones, such as an oversized sign-in email, are cut.</summary>
+    public const int MaxSubjectLength = 256;
+
     /// <summary>The event id.</summary>
     public long Id { get; set; }
 

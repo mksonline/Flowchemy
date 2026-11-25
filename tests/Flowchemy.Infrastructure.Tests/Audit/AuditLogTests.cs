@@ -1,4 +1,5 @@
 using Flowchemy.Infrastructure.Audit;
+using Flowchemy.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Flowchemy.Infrastructure.Tests.Audit;
@@ -33,6 +34,19 @@ public sealed class AuditLogTests : IDisposable
         await new AuditLog(db, FixedTimeProvider.Default).WriteAsync(new AuditEntry(AuditEventTypes.SignInFailed, Subject: "someone@example.com"), Token);
 
         Assert.Equal(AuditEventTypes.SignInFailed, (await db.AuditEvents.SingleAsync(Token)).Type);
+    }
+
+    [Theory]
+    [InlineData(AuditEvent.MaxSubjectLength, AuditEvent.MaxSubjectLength)]
+    [InlineData(AuditEvent.MaxSubjectLength + 1, AuditEvent.MaxSubjectLength)]
+    [InlineData(100_000, AuditEvent.MaxSubjectLength)]
+    public async Task WriteAsync_LongSubject_IsCut(int length, int expected)
+    {
+        await using var db = _database.CreateContext(null);
+
+        await new AuditLog(db, FixedTimeProvider.Default).WriteAsync(new AuditEntry(AuditEventTypes.SignInFailed, Subject: new string('x', length)), Token);
+
+        Assert.Equal(expected, (await db.AuditEvents.SingleAsync(Token)).Subject!.Length);
     }
 
     [Fact]
