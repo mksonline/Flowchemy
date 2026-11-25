@@ -191,7 +191,12 @@ static Coverage ReadCoverage(string directory)
     var files = Directory.Exists(directory) ? Directory.GetFiles(directory, "coverage.cobertura.xml", SearchOption.AllDirectories) : [];
     foreach (var file in files)
     {
-        foreach (var package in LoadXml(file).Descendants("package"))
+        // Coverlet writes file names relative to the common root of the files a run instrumented, which differs between
+        // test projects (src/ for one, the repository for another), so each name is made absolute before merging.
+        var report = LoadXml(file);
+        var roots = report.Descendants("source").Select(source => source.Value.Replace('\\', '/')).ToList();
+        var root = roots.Count == 1 ? roots[0].TrimEnd('/') + "/" : string.Empty;
+        foreach (var package in report.Descendants("package"))
         {
             var assembly = (string?)package.Attribute("name") ?? string.Empty;
             if (!assembly.StartsWith("Flowchemy.", StringComparison.Ordinal) || assembly.EndsWith(".Tests", StringComparison.Ordinal) || assembly.EndsWith(".TestKit", StringComparison.Ordinal))
@@ -201,7 +206,8 @@ static Coverage ReadCoverage(string directory)
 
             foreach (var type in package.Descendants("class"))
             {
-                var source = ((string?)type.Attribute("filename") ?? string.Empty).Replace('\\', '/');
+                var name = ((string?)type.Attribute("filename") ?? string.Empty).Replace('\\', '/');
+                var source = Path.IsPathRooted(name) ? name : root + name;
                 if (source.Contains("/obj/", StringComparison.Ordinal) || source.Contains("/Migrations/", StringComparison.Ordinal))
                 {
                     continue;
