@@ -5,10 +5,14 @@ using Flowchemy.Web.Client.Pages;
 using Flowchemy.Web.Client.Tests.TestDoubles;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using MudBlazor.Extensions;
 
 namespace Flowchemy.Web.Client.Tests.Pages;
 
-/// <summary>The project list (R1.13) and the behaviour every API page shares through <see cref="ApiPageBase"/>.</summary>
+/// <summary>
+/// The Projects landing page (R1.13, Q10): tiles or a list, pages, search, Add New, rename and delete, plus the
+/// behaviour every API page shares through <see cref="ApiPageBase"/>.
+/// </summary>
 public sealed class ProjectsTests : ClientTestContext
 {
     [Fact]
@@ -16,43 +20,88 @@ public sealed class ProjectsTests : ClientTestContext
     {
         SetRendererInfo(new RendererInfo("Static", isInteractive: false));
 
-        var cut = Render<Projects>();
+        var cut = RenderProjects();
 
         Assert.NotNull(cut.Find("#loading"));
         Assert.Empty(Api.Calls);
     }
 
     [Fact]
-    public void Render_NoProjects_InvitesToCreateOne()
+    public void Render_NoProjects_InvitesToAddOne()
     {
-        var cut = Render<Projects>();
+        var cut = RenderProjects();
 
-        Assert.Equal("No projects yet. Create one above.", cut.Find("#empty").TextContent);
+        Assert.Equal("No projects yet. Press Add New to create one.", cut.Find("#empty").TextContent);
+        Assert.Empty(cut.FindAll("#pages"));
     }
 
     [Fact]
-    public void Render_Projects_ListsNameDescriptionAndLink()
+    public void Render_Projects_ShowsTilesWithNameDescriptionLinkWidgetsAndColour()
     {
-        var project = Api.AddProject("Hello World", "First try");
+        var project = Api.AddProject("Hello World", "First try", [new("flowchemy.llm-chat", "LLM Chat", "SmartToy")]);
 
-        var cut = Render<Projects>();
+        var cut = RenderProjects();
 
-        var item = Assert.Single(cut.FindAll(".project"));
-        Assert.Contains("Hello World", item.TextContent, StringComparison.Ordinal);
-        Assert.Contains("First try", item.TextContent, StringComparison.Ordinal);
-        Assert.Equal($"projects/{project.Id}", item.QuerySelector("a")?.GetAttribute("href"));
+        var tile = Assert.Single(cut.FindAll("#tiles .tile"));
+        Assert.Contains("Hello World", tile.TextContent, StringComparison.Ordinal);
+        Assert.Contains("First try", tile.TextContent, StringComparison.Ordinal);
+        Assert.Equal($"projects/{project.Id}", tile.QuerySelector("a.tile-link")?.GetAttribute("href"));
+        Assert.Equal("LLM Chat", tile.QuerySelector(".widget-icon svg title")?.TextContent);
+        Assert.Contains($"accent-{Projects.AccentOf(project)}", tile.ClassList);
+        Assert.Equal("Rename Hello World", tile.QuerySelector($"#rename-{project.Id}")?.GetAttribute("aria-label"));
     }
 
     [Fact]
-    public async Task Search_Text_ListsOnlyMatches()
+    public void Render_ListPreference_ShowsATableRowPerProject()
+    {
+        Preferences.Initialize(PreferencesDto.Default with { ProjectView = ProjectView.List });
+        var project = Api.AddProject("Hello World");
+
+        var cut = RenderProjects();
+
+        var row = Assert.Single(cut.FindAll("#list tbody tr"));
+        Assert.Equal($"projects/{project.Id}", row.QuerySelector("a")?.GetAttribute("href"));
+        Assert.Empty(cut.FindAll("#tiles"));
+        Assert.Equal("true", cut.Find("#view-list").GetAttribute("aria-pressed"));
+    }
+
+    [Fact]
+    public void View_SwitchedToList_ShowsTheTableAndSavesTheChoice()
+    {
+        Api.AddProject("Hello World");
+        var cut = RenderProjects();
+
+        cut.Find("#view-list").Click();
+
+        Assert.NotNull(cut.Find("#list"));
+        Assert.Equal("false", cut.Find("#view-tiles").GetAttribute("aria-pressed"));
+        Assert.Equal(ProjectView.List, Assert.Single(Api.SavedPreferences).ProjectView);
+        Assert.Equal(ProjectView.List, Preferences.Current.ProjectView);
+    }
+
+    [Fact]
+    public void View_SaveFails_KeepsTheViewAndShowsTheMessage()
+    {
+        Api.FailWith(nameof(IFlowchemyApi.SavePreferencesAsync), new ApiException("Flowchemy can't reach the server.", ApiException.Unreachable));
+        Api.AddProject("Hello World");
+        var cut = RenderProjects();
+
+        cut.Find("#view-list").Click();
+
+        Assert.NotNull(cut.Find("#list"));
+        Assert.Equal("Flowchemy can't reach the server.", cut.Find("#error").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task Search_Text_ListsOnlyMatchesFromPageOne()
     {
         Api.AddProject("Report draft");
         Api.AddProject("Summary");
-        var cut = Render<Projects>();
+        var cut = RenderProjects();
 
         await SearchAsync(cut, "report");
 
-        Assert.Equal("GetProjects report", Api.Calls[^1]);
+        Assert.Equal("GetProjects report|1|6", Api.Calls[^1]);
         Assert.Contains("Report draft", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal);
     }
 
@@ -60,7 +109,7 @@ public sealed class ProjectsTests : ClientTestContext
     public async Task Search_NoMatch_SaysSo()
     {
         Api.AddProject("Summary");
-        var cut = Render<Projects>();
+        var cut = RenderProjects();
 
         await SearchAsync(cut, "nothing");
 
@@ -70,16 +119,16 @@ public sealed class ProjectsTests : ClientTestContext
     [Fact]
     public void Search_OlderAnswerArrivesLast_ShowsTheNewest()
     {
-        var answers = new ConcurrentQueue<TaskCompletionSource<IReadOnlyList<ProjectDto>>>();
+        var answers = new ConcurrentQueue<TaskCompletionSource<ProjectPageDto>>();
         Api.ProjectsAnswer = (_, _) =>
         {
-            var answer = new TaskCompletionSource<IReadOnlyList<ProjectDto>>();
+            var answer = new TaskCompletionSource<ProjectPageDto>();
             answers.Enqueue(answer);
             return answer.Task;
         };
-        var cut = Render<Projects>();
+        var cut = RenderProjects();
         Assert.True(answers.TryDequeue(out var initial));
-        initial.SetResult([]);
+        initial.SetResult(FakeFlowchemyApi.PageOf([]));
         var search = SearchField(cut);
         _ = cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("a"));
         _ = cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("ab"));
@@ -89,100 +138,208 @@ public sealed class ProjectsTests : ClientTestContext
         Assert.True(answers.TryDequeue(out var older));
         Assert.True(answers.TryDequeue(out var newer));
 
-        newer.SetResult([new ProjectDto(Api.NextId(), "Newest", null, FakeFlowchemyApi.Now, FakeFlowchemyApi.Now)]);
-        older.SetResult([new ProjectDto(Api.NextId(), "Stale", null, FakeFlowchemyApi.Now, FakeFlowchemyApi.Now)]);
+        newer.SetResult(FakeFlowchemyApi.PageOf([new ProjectDto(Api.NextId(), "Newest", null, FakeFlowchemyApi.Now, FakeFlowchemyApi.Now, [])]));
+        older.SetResult(FakeFlowchemyApi.PageOf([new ProjectDto(Api.NextId(), "Stale", null, FakeFlowchemyApi.Now, FakeFlowchemyApi.Now, [])]));
 
         cut.WaitForAssertion(() => Assert.Contains("Newest", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Create_EmptyName_IsDisabled()
+    public void Pages_MoreThanOnePage_ShowTheRange()
     {
-        var cut = Render<Projects>();
+        AddProjects(8);
 
-        Assert.True(cut.Find("#create").HasAttribute("disabled"));
+        var cut = RenderProjects();
+
+        Assert.Equal(6, cut.FindAll(".project").Count);
+        Assert.Equal("Items 1 to 6 of 8", cut.Find("#range").TextContent);
+        Assert.Equal(2, cut.FindComponent<MudPagination>().Instance.GetState(x => x.Count));
     }
 
     [Fact]
-    public void Create_NameAndDescription_CreatesClearsAndReloads()
+    public async Task Pages_NextPage_ShowsTheRest()
     {
-        var cut = Render<Projects>();
-        Field(cut, "new-name").Input("Hello World");
-        Field(cut, "new-description").Change("First try");
+        AddProjects(8);
+        var cut = RenderProjects();
 
-        cut.Find("#create").Click();
+        var pagination = cut.FindComponent<MudPagination>();
+        await cut.InvokeAsync(() => pagination.Instance.SelectedChanged.InvokeAsync(2));
 
-        Assert.Contains("CreateProject Hello World|First try", Api.Calls);
-        Assert.Equal("GetProjects ", Api.Calls[^1]);
-        Assert.Contains("Hello World", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, Field(cut, "new-name").GetAttribute("value") ?? string.Empty);
+        Assert.Equal("GetProjects |2|6", Api.Calls[^1]);
+        Assert.Equal(2, cut.FindAll(".project").Count);
+        Assert.Equal("Items 7 to 8 of 8", cut.Find("#range").TextContent);
     }
 
     [Fact]
-    public void Create_ServerRefuses_ShowsTheMessage()
+    public async Task Pages_SearchFromALaterPage_StartsAtPageOne()
+    {
+        AddProjects(8);
+        var cut = RenderProjects();
+        var pagination = cut.FindComponent<MudPagination>();
+        await cut.InvokeAsync(() => pagination.Instance.SelectedChanged.InvokeAsync(2));
+
+        await SearchAsync(cut, "Project");
+
+        Assert.Equal("GetProjects Project|1|6", Api.Calls[^1]);
+    }
+
+    [Fact]
+    public async Task PageSize_ChangedOnALaterPage_ReloadsFromPageOneAndSavesTheChoice()
+    {
+        AddProjects(8);
+        var cut = RenderProjects();
+        var pagination = cut.FindComponent<MudPagination>();
+        await cut.InvokeAsync(() => pagination.Instance.SelectedChanged.InvokeAsync(2));
+        var pageSize = cut.FindComponent<MudSelect<int>>();
+
+        await cut.InvokeAsync(() => pageSize.Instance.ValueChanged.InvokeAsync(12));
+
+        Assert.Equal("GetProjects |1|12", Api.Calls.Last(call => call.StartsWith("GetProjects", StringComparison.Ordinal)));
+        Assert.Equal(8, cut.FindAll(".project").Count);
+        Assert.Equal(12, Assert.Single(Api.SavedPreferences).ProjectPageSize);
+    }
+
+    [Fact]
+    public void PageSize_FromThePreferences_IsAskedFor()
+    {
+        Preferences.Initialize(PreferencesDto.Default with { ProjectPageSize = 24 });
+
+        RenderProjects();
+
+        Assert.Equal("GetProjects |1|24", Assert.Single(Api.Calls));
+    }
+
+    [Fact]
+    public void Add_Created_OpensTheNewProject()
+    {
+        var dialogs = RenderHosts();
+        var cut = Render<Projects>();
+        cut.Find("#add").Click();
+
+        dialogs.Find("#project-name").Input("  Hello World ");
+        dialogs.Find("#project-description").Change("First try");
+        dialogs.Find("#project-save").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("CreateProject Hello World|First try", Api.Calls));
+        var created = Assert.Single(Api.Projects);
+        Assert.EndsWith($"projects/{created.Id}", Navigation.Uri, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Add_EmptyName_CantBeCreated()
+    {
+        var dialogs = RenderHosts();
+        var cut = Render<Projects>();
+        cut.Find("#add").Click();
+
+        dialogs.Find("#project-name").Input("   ");
+
+        Assert.True(dialogs.Find("#project-save").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void Add_Cancelled_CreatesNothing()
+    {
+        var dialogs = RenderHosts();
+        var cut = Render<Projects>();
+        cut.Find("#add").Click();
+
+        dialogs.Find("#project-cancel").Click();
+
+        dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#project-name")));
+        Assert.DoesNotContain(Api.Calls, call => call.StartsWith("CreateProject", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Add_ServerRefuses_ShowsTheMessage()
     {
         Api.FailWith(nameof(IFlowchemyApi.CreateProjectAsync), new ApiException("Enter a name of 1 to 100 characters.", 400));
+        var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        Field(cut, "new-name").Input("x");
+        cut.Find("#add").Click();
 
-        cut.Find("#create").Click();
+        dialogs.Find("#project-name").Input("x");
+        dialogs.Find("#project-save").Click();
 
-        Assert.Equal("Enter a name of 1 to 100 characters.", cut.Find("#error").TextContent.Trim());
+        cut.WaitForAssertion(() => Assert.Equal("Enter a name of 1 to 100 characters.", cut.Find("#error").TextContent.Trim()));
     }
 
     [Fact]
     public void Rename_Saved_UpdatesTheProject()
     {
         var project = Api.AddProject("Draft", "Old");
+        var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find($"#edit-{project.Id}").Click();
-        Field(cut, "edit-name").Input("Final");
-        Field(cut, "edit-description").Change("New");
+        cut.Find($"#rename-{project.Id}").Click();
 
-        cut.Find("#save").Click();
+        Assert.Equal("Draft", dialogs.Find("#project-name").GetAttribute("value"));
+        dialogs.Find("#project-name").Input("Final");
+        dialogs.Find("#project-description").Change("  ");
+        dialogs.Find("#project-save").Click();
 
-        Assert.Contains("UpdateProject Final|New", Api.Calls);
-        Assert.Contains("Final", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal);
-        Assert.Empty(cut.FindAll("#save"));
+        cut.WaitForAssertion(() => Assert.Contains("Final", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal));
+        Assert.Contains("UpdateProject Final|", Api.Calls);
     }
 
     [Fact]
-    public void Rename_Cancelled_KeepsTheProject()
+    public void Rename_Cancelled_ChangesNothing()
     {
         var project = Api.AddProject("Draft");
+        var dialogs = RenderHosts();
         var cut = Render<Projects>();
-        cut.Find($"#edit-{project.Id}").Click();
+        cut.Find($"#rename-{project.Id}").Click();
 
-        cut.Find("#cancel").Click();
+        dialogs.Find("#project-cancel").Click();
 
+        dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#project-name")));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("UpdateProject", StringComparison.Ordinal));
-        Assert.Empty(cut.FindAll("#edit-name"));
     }
 
     [Fact]
     public void Delete_Confirmed_DeletesAndReloads()
     {
         var project = Api.AddProject("Doomed");
+        var dialogs = RenderHosts();
         var cut = Render<Projects>();
         cut.Find($"#delete-{project.Id}").Click();
 
-        cut.Find("#confirm-delete").Click();
+        Assert.Contains("Delete \"Doomed\" with its workflows and files?", dialogs.Markup, StringComparison.Ordinal);
+        Button(dialogs, "Delete").Click();
 
+        cut.WaitForAssertion(() => Assert.Equal("No projects yet. Press Add New to create one.", cut.Find("#empty").TextContent));
         Assert.Contains($"DeleteProject {project.Id}", Api.Calls);
-        Assert.Equal("No projects yet. Create one above.", cut.Find("#empty").TextContent);
     }
 
     [Fact]
     public void Delete_Kept_DeletesNothing()
     {
         var project = Api.AddProject("Precious");
+        var dialogs = RenderHosts();
         var cut = Render<Projects>();
         cut.Find($"#delete-{project.Id}").Click();
 
-        cut.Find("#keep").Click();
+        Button(dialogs, "Keep").Click();
 
+        dialogs.WaitForAssertion(() => Assert.DoesNotContain("Precious", dialogs.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain(Api.Calls, call => call.StartsWith("DeleteProject", StringComparison.Ordinal));
-        Assert.NotNull(cut.Find($"#delete-{project.Id}"));
+        Assert.Single(cut.FindAll(".project"));
+    }
+
+    [Fact]
+    public async Task Delete_LastOnItsPage_ShowsTheLastPageLeft()
+    {
+        AddProjects(7);
+        var dialogs = RenderHosts();
+        var cut = Render<Projects>();
+        var pagination = cut.FindComponent<MudPagination>();
+        await cut.InvokeAsync(() => pagination.Instance.SelectedChanged.InvokeAsync(2));
+        var last = Assert.Single(cut.FindAll(".project"));
+
+        cut.Find($"#{last.QuerySelector("[id^=delete-]")!.Id}").Click();
+        Button(dialogs, "Delete").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Items 1 to 6 of 6", cut.Find("#range").TextContent));
+        Assert.Equal("GetProjects |2|6", Api.Calls[^1]);
     }
 
     [Fact]
@@ -191,7 +348,7 @@ public sealed class ProjectsTests : ClientTestContext
         Api.FailWith(nameof(IFlowchemyApi.GetProjectsAsync), new ApiException("Unauthorized", ApiException.Unauthorized));
         Navigation.NavigateTo("projects?view=all");
 
-        Render<Projects>();
+        RenderProjects();
 
         var navigation = Navigation.History.First();
         Assert.EndsWith("account/login?ReturnUrl=%2Fprojects%3Fview%3Dall", navigation.Uri, StringComparison.Ordinal);
@@ -203,7 +360,7 @@ public sealed class ProjectsTests : ClientTestContext
     {
         Api.FailWith(nameof(IFlowchemyApi.GetProjectsAsync), new ApiException("Flowchemy can't reach the server.", ApiException.Unreachable));
 
-        var cut = Render<Projects>();
+        var cut = RenderProjects();
 
         Assert.Equal("Flowchemy can't reach the server.", cut.Find("#error").TextContent.Trim());
         Assert.Empty(cut.FindAll("#loading"));
@@ -218,9 +375,9 @@ public sealed class ProjectsTests : ClientTestContext
         {
             started.SetResult();
             pending = Task.Delay(Timeout.Infinite, token);
-            return pending.ContinueWith<IReadOnlyList<ProjectDto>>(_ => [], TaskScheduler.Default);
+            return pending.ContinueWith(_ => FakeFlowchemyApi.PageOf([]), TaskScheduler.Default);
         };
-        var cut = Render<Projects>();
+        var cut = RenderProjects();
         await started.Task;
 
         await DisposeComponentsAsync();
@@ -230,6 +387,16 @@ public sealed class ProjectsTests : ClientTestContext
         Assert.True(pending!.IsCanceled);
     }
 
+    [Fact]
+    public void AccentOf_AnyProject_IsStableAndOneOfTheColours()
+    {
+        var accents = Enumerable.Range(0, 50).Select(_ => Projects.AccentOf(Api.AddProject("p"))).ToList();
+
+        Assert.All(accents, accent => Assert.InRange(accent, 0, Projects.AccentCount - 1));
+        Assert.True(accents.Distinct().Count() > 1);
+        Assert.Equal(Projects.AccentOf(Api.Projects[0]), Projects.AccentOf(Api.Projects[0] with { Name = "renamed" }));
+    }
+
     private static IRenderedComponent<MudTextField<string>> SearchField(IRenderedComponent<Projects> cut) =>
         cut.FindComponents<MudTextField<string>>().First(field => field.Instance.Label == "Search projects");
 
@@ -237,5 +404,19 @@ public sealed class ProjectsTests : ClientTestContext
     {
         var search = SearchField(cut);
         return cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync(text));
+    }
+
+    private IRenderedComponent<Projects> RenderProjects()
+    {
+        Render<MudPopoverProvider>();
+        return Render<Projects>();
+    }
+
+    private void AddProjects(int count)
+    {
+        for (var i = 1; i <= count; i++)
+        {
+            Api.AddProject($"Project {i}");
+        }
     }
 }

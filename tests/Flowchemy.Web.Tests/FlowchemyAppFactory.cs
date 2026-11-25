@@ -13,13 +13,16 @@ using Microsoft.Extensions.Logging;
 namespace Flowchemy.Web.Tests;
 
 /// <summary>
-/// The real Flowchemy server in memory: Production environment over HTTPS, a temporary data folder, no private
-/// networks (so outbound calls never leave the test) and every log message captured.
+/// The real Flowchemy server in memory: Production environment (unless a test picks another) over HTTPS, a temporary
+/// data folder, no private networks (so outbound calls never leave the test) and every log message captured.
 /// </summary>
 public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
 {
     /// <summary>The header the WebAssembly client sends its antiforgery token in.</summary>
     public const string AntiforgeryHeader = "X-XSRF-TOKEN";
+
+    /// <summary>The HTTPS port plain-HTTP requests are redirected to, as a real server knows it from its addresses.</summary>
+    public const int HttpsPort = 7443;
 
     private readonly string _dataDirectory = Path.Join(Path.GetTempPath(), "flowchemy-web-tests", Guid.NewGuid().ToString("N"));
 
@@ -37,6 +40,9 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
 
     /// <summary>Whether outbound calls may reach private and loopback addresses; off unless a test needs a local server.</summary>
     public bool AllowPrivateNetworks { get; init; }
+
+    /// <summary>The hosting environment; Production unless a test checks Development behaviour.</summary>
+    public string EnvironmentName { get; init; } = "Production";
 
     /// <summary>Every message the server logged.</summary>
     public ConcurrentQueue<string> Logs { get; } = new();
@@ -113,7 +119,8 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
     /// <inheritdoc />
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Production");
+        builder.UseEnvironment(EnvironmentName);
+        builder.UseSetting("https_port", HttpsPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Flowchemy:DataDirectory", _dataDirectory);
         builder.UseSetting("Flowchemy:Network:AllowPrivateNetworks", AllowPrivateNetworks ? "true" : "false");
         builder.UseSetting("Flowchemy:Limits:SensitiveRequestsPerMinute", SensitiveRequestsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));

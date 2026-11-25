@@ -50,9 +50,6 @@ internal static class FlowchemyHost
         services.AddSingleton<IDocumentParser, PlainTextDocumentParser>();
         services.AddSingleton<DocumentParserRegistry>();
 
-        // Cookies are Secure everywhere except plain-HTTP development on this machine (owner decision Q6).
-        var cookieSecurity = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
-
         // Identity: local accounts, 12+ character passwords, 15-minute lockout after 5 failures (R1.6).
         services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Join(dataDirectory, "keys"))).SetApplicationName("Flowchemy");
         services.AddIdentityCore<FlowchemyUser>(options =>
@@ -76,11 +73,12 @@ internal static class FlowchemyHost
                 options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
             })
             .AddIdentityCookies();
+        // Cookies are Secure in every environment: Flowchemy only serves HTTPS (owner decision Q9, DEC-027).
         services.ConfigureApplicationCookie(options =>
         {
             options.Cookie.Name = "Flowchemy.Auth";
             options.Cookie.HttpOnly = true;
-            options.Cookie.SecurePolicy = cookieSecurity;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
             options.Cookie.SameSite = SameSiteMode.Strict;
             options.ExpireTimeSpan = TimeSpan.FromHours(8);
             options.SlidingExpiration = true;
@@ -93,7 +91,7 @@ internal static class FlowchemyHost
         services.AddAntiforgery(options =>
         {
             options.HeaderName = FlowchemyApi.AntiforgeryHeader;
-            options.Cookie.SecurePolicy = cookieSecurity;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
         });
 
         // Pages: global WebAssembly interactivity; account pages stay static (DEC-002, spike S2).
@@ -116,10 +114,15 @@ internal static class FlowchemyHost
 
         services.AddSingleton<SetupState>();
         services.AddScoped<SetupService>();
+        services.AddScoped<UserPreferences>();
         return builder;
     }
 
-    /// <summary>Builds the request pipeline: hardening, first-run, authentication, endpoints and pages.</summary>
+    /// <summary>
+    /// Builds the request pipeline: HTTPS, hardening, first-run, authentication, endpoints and pages. Plain HTTP only
+    /// redirects to HTTPS, in every environment (DEC-027); HSTS stays out of Development, because browsers would apply
+    /// it to every app on <c>localhost</c>.
+    /// </summary>
     /// <param name="app">The application.</param>
     /// <returns>The application, for chaining.</returns>
     public static WebApplication UseFlowchemy(this WebApplication app)
@@ -132,9 +135,9 @@ internal static class FlowchemyHost
         {
             app.UseExceptionHandler();
             app.UseHsts();
-            app.UseHttpsRedirection();
         }
 
+        app.UseHttpsRedirection();
         app.UseMiddleware<SecurityHeadersMiddleware>();
         app.UseStatusCodePages();
         app.UseMiddleware<FirstRunMiddleware>();

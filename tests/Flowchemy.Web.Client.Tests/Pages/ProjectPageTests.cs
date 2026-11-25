@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Components.Forms;
 
 namespace Flowchemy.Web.Client.Tests.Pages;
 
-/// <summary>A project's page (R1.15): details, upload rules from the server, upload and delete of files.</summary>
+/// <summary>A project's page (R1.15, Q10): the top bar with back and rename, upload rules from the server, upload and delete of files.</summary>
 public sealed class ProjectPageTests : ClientTestContext
 {
     private readonly ProjectDto _project;
@@ -30,7 +30,7 @@ public sealed class ProjectPageTests : ClientTestContext
     {
         var cut = RenderPage();
 
-        Assert.Contains("Hello World", cut.Find("h4").TextContent, StringComparison.Ordinal);
+        Assert.Equal("Hello World", cut.Find("h1#name").TextContent);
         Assert.Equal("First try", cut.Find("#description").TextContent);
         Assert.Equal("Files of type .md, .txt, up to 20 MB.", cut.Find("#rules").TextContent);
         Assert.Equal(".md,.txt", cut.Find("#upload").GetAttribute("accept"));
@@ -127,6 +127,51 @@ public sealed class ProjectPageTests : ClientTestContext
         var cut = RenderPage();
 
         Assert.Equal("The server answered 500.", cut.Find("#error").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Render_TopBar_LeadsBackToProjects()
+    {
+        var cut = RenderPage();
+
+        var back = cut.Find("#back");
+        Assert.Equal(("projects", "Back to projects"), (back.GetAttribute("href"), back.GetAttribute("aria-label")));
+    }
+
+    [Fact]
+    public void Rename_Saved_ShowsTheNewName()
+    {
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.Find("#rename").Click();
+
+        var description = dialogs.Find("#project-description");
+        Assert.Equal("First try", description.GetAttribute("value") ?? description.TextContent);
+        dialogs.Find("#project-name").Input("Hello Flowchemy");
+        dialogs.Find("#project-save").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("Hello Flowchemy", cut.Find("h1#name").TextContent));
+        Assert.Contains("UpdateProject Hello Flowchemy|First try", Api.Calls);
+    }
+
+    [Fact]
+    public void Rename_Cancelled_KeepsTheName()
+    {
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.Find("#rename").Click();
+
+        dialogs.Find("#project-cancel").Click();
+
+        dialogs.WaitForAssertion(() => Assert.Empty(dialogs.FindAll("#project-name")));
+        Assert.Equal("Hello World", cut.Find("h1#name").TextContent);
+        Assert.DoesNotContain(Api.Calls, call => call.StartsWith("UpdateProject", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ProjectDialog_NoDialogService_Throws()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(() => Flowchemy.Web.Client.Components.ProjectDialog.ShowAsync(null!, "New project", "Create"));
     }
 
     private IRenderedComponent<ProjectPage> RenderPage() =>

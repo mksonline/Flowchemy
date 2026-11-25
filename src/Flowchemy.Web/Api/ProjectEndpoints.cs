@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Flowchemy.Core.Catalog;
 using Flowchemy.Core.Model;
 using Flowchemy.Core.Serialization;
 using Flowchemy.Infrastructure.Audit;
@@ -12,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Flowchemy.Web.Api;
 
-/// <summary>Projects of the current workspace: <c>/api/v1/projects</c> (R1.13).</summary>
+/// <summary>Projects of the current workspace: <c>/api/v1/projects</c> (R1.13), listed a page at a time (DEC-029).</summary>
 internal static class ProjectEndpoints
 {
     // The canonical settings of ProjectSerializer.Write (LF line endings, relaxed escaping), so the stored text is the
@@ -34,26 +35,65 @@ internal static class ProjectEndpoints
         api.MapDelete("/projects/{id:guid}", DeleteAsync);
     }
 
-    private static ProjectDto ToDto(Project project) =>
-        new(project.Id, project.Name, project.Description, ApiEndpoints.Utc(project.CreatedAt), ApiEndpoints.Utc(project.UpdatedAt));
+    /// <summary>The page size when a list request names none.</summary>
+    public const int DefaultPageSize = 12;
 
-    private static async Task<Ok<List<ProjectDto>>> ListAsync(string? search, FlowchemyDbContext db, CancellationToken cancellationToken)
+    /// <summary>The largest page size a list request may ask for.</summary>
+    public const int MaxPageSize = 100;
+
+    private static ProjectDto ToDto(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog) => new(
+        project.Id,
+        project.Name,
+        project.Description,
+        ApiEndpoints.Utc(project.CreatedAt),
+        ApiEndpoints.Utc(project.UpdatedAt),
+        ProjectWidgets.Of(workflows, catalog));
+
+    // The workspace's projects are few enough to filter in memory (case-insensitive for every script, unlike SQLite);
+    // only the served page's workflows are loaded, to list the widgets each project uses.
+    private static async Task<Results<ValidationProblem, Ok<ProjectPageDto>>> ListAsync(
+        string? search, int? page, int? pageSize, FlowchemyDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken)
     {
-        var projects = await db.Projects.AsNoTracking().ToListAsync(cancellationToken);
-        return TypedResults.Ok(projects
-            .Where(project => string.IsNullOrWhiteSpace(search) || project.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase))
+        var errors = new Dictionary<string, string[]>();
+        if (page < 1)
+        {
+            errors["page"] = ["Pages are counted from 1."];
+        }
+
+        if (pageSize is < 1 or > MaxPageSize)
+        {
+            errors["pageSize"] = [$"Ask for 1 to {MaxPageSize} projects per page."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return TypedResults.ValidationProblem(errors, title: "The project list request has problems.");
+        }
+
+        var size = pageSize ?? DefaultPageSize;
+        var text = search?.Trim();
+        var matches = (await db.Projects.AsNoTracking().ToListAsync(cancellationToken))
+            .Where(project => string.IsNullOrEmpty(text) || project.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(project => project.UpdatedAt)
-            .Select(ToDto)
-            .ToList());
+            .ThenBy(project => project.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(project => project.Id)
+            .ToList();
+        var lastPage = Math.Max(1, (matches.Count + size - 1) / size);
+        var served = Math.Min(page ?? 1, lastPage);
+        var items = matches.Skip((served - 1) * size).Take(size).ToList();
+        var ids = items.Select(project => project.Id).ToList();
+        var workflows = (await db.Workflows.AsNoTracking().Where(workflow => ids.Contains(workflow.ProjectId)).ToListAsync(cancellationToken))
+            .ToLookup(workflow => workflow.ProjectId);
+        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => ToDto(project, workflows[project.Id], catalog))], matches.Count, served, size));
     }
 
-    private static async Task<Results<NotFound, Ok<ProjectDto>>> GetAsync(Guid id, FlowchemyDbContext db, CancellationToken cancellationToken) =>
-        await db.Projects.AsNoTracking().FirstOrDefaultAsync(project => project.Id == id, cancellationToken) is { } project
-            ? TypedResults.Ok(ToDto(project))
+    private static async Task<Results<NotFound, Ok<ProjectDto>>> GetAsync(Guid id, FlowchemyDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken) =>
+        await db.Projects.AsNoTracking().Include(row => row.Workflows).FirstOrDefaultAsync(project => project.Id == id, cancellationToken) is { } project
+            ? TypedResults.Ok(ToDto(project, project.Workflows, catalog))
             : TypedResults.NotFound();
 
     private static async Task<Results<ValidationProblem, Created<ProjectDto>>> CreateAsync(
-        ProjectInputDto input, FlowchemyDbContext db, TimeProvider timeProvider, CancellationToken cancellationToken)
+        ProjectInputDto input, FlowchemyDbContext db, IWidgetCatalog catalog, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         if (Validate(input) is { } problem)
         {
@@ -73,13 +113,13 @@ internal static class ProjectEndpoints
         });
         db.Projects.Add(project);
         await db.SaveChangesAsync(cancellationToken);
-        return TypedResults.Created($"/api/v1/projects/{project.Id}", ToDto(project));
+        return TypedResults.Created($"/api/v1/projects/{project.Id}", ToDto(project, project.Workflows, catalog));
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<ProjectDto>>> UpdateAsync(
-        Guid id, ProjectInputDto input, FlowchemyDbContext db, TimeProvider timeProvider, CancellationToken cancellationToken)
+        Guid id, ProjectInputDto input, FlowchemyDbContext db, IWidgetCatalog catalog, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        var project = await db.Projects.FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+        var project = await db.Projects.Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (project is null)
         {
             return TypedResults.NotFound();
@@ -94,7 +134,7 @@ internal static class ProjectEndpoints
         project.Description = Normalize(input.Description);
         project.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(cancellationToken);
-        return TypedResults.Ok(ToDto(project));
+        return TypedResults.Ok(ToDto(project, project.Workflows, catalog));
     }
 
     private static async Task<Results<NotFound, NoContent>> DeleteAsync(

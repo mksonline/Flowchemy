@@ -6,79 +6,122 @@
 <PageTitle>Projects · Flowchemy</PageTitle>
 
 <MudStack Spacing="3">
-    <MudStack Row="true" AlignItems="AlignItems.Center">
-        <MudText Typo="Typo.h4" Class="flex-grow-1">Projects</MudText>
-        <MudTextField T="string" Value="SearchText" ValueChanged="SearchAsync" Immediate="true" DebounceInterval="300" Label="Search projects"
-                      Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start"
-                      AdornmentIcon="@Icons.Material.Filled.Search" id="search" />
-    </MudStack>
+    <div class="header">
+        <div class="title">
+            <MudText Typo="Typo.h4" HtmlTag="h1">Projects</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">Build workflows from widgets: load documents, prompt a model and get the result.</MudText>
+        </div>
+        <div class="tools">
+            <MudTextField T="string" Value="SearchText" ValueChanged="SearchAsync" Immediate="true" DebounceInterval="300" Label="Search projects"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search" id="search" />
+            <MudButtonGroup Variant="Variant.Outlined" Size="Size.Small" role="group" aria-label="View">
+                <MudIconButton Icon="@Icons.Material.Filled.GridView" Color="@(View == ProjectView.Tiles ? Color.Primary : Color.Default)"
+                               OnClick="() => ChangeViewAsync(ProjectView.Tiles)" aria-label="Show as tiles"
+                               aria-pressed="@(View == ProjectView.Tiles ? "true" : "false")" id="view-tiles" />
+                <MudIconButton Icon="@Icons.Material.Filled.ViewList" Color="@(View == ProjectView.List ? Color.Primary : Color.Default)"
+                               OnClick="() => ChangeViewAsync(ProjectView.List)" aria-label="Show as a list"
+                               aria-pressed="@(View == ProjectView.List ? "true" : "false")" id="view-list" />
+            </MudButtonGroup>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync" Disabled="Busy" id="add">Add New</MudButton>
+        </div>
+    </div>
 
     @if (Error is not null)
     {
         <MudAlert Severity="Severity.Error" id="error">@Error</MudAlert>
     }
 
-    <MudPaper Outlined="true" Class="pa-4">
-        <MudText Typo="Typo.h6" GutterBottom="true">New project</MudText>
-        <MudStack Row="true" AlignItems="AlignItems.Center">
-            <MudTextField @bind-Value="NewName" Immediate="true" Label="Name" MaxLength="100" id="new-name" />
-            <MudTextField @bind-Value="NewDescription" Label="Description (optional)" MaxLength="2000" id="new-description" />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync"
-                       Disabled="@(Busy || string.IsNullOrWhiteSpace(NewName))" id="create">Create</MudButton>
-        </MudStack>
-    </MudPaper>
-
-    @if (Items is null)
+    @if (Result is null)
     {
         @if (Error is null)
         {
             <MudProgressLinear Indeterminate="true" Color="Color.Primary" id="loading" />
         }
     }
-    else if (Items.Count == 0)
+    else if (Result.Total == 0)
     {
-        <MudText id="empty">@(string.IsNullOrWhiteSpace(SearchText) ? "No projects yet. Create one above." : "No project matches the search.")</MudText>
+        <MudText id="empty">@(string.IsNullOrWhiteSpace(SearchText) ? "No projects yet. Press Add New to create one." : "No project matches the search.")</MudText>
     }
     else
     {
-        @foreach (var project in Items)
+        @if (View == ProjectView.Tiles)
         {
-            <MudPaper @key="project.Id" Outlined="true" Class="pa-4 project">
-                @if (EditingId == project.Id)
+            <div class="tiles" id="tiles">
+                @foreach (var project in Result.Items)
                 {
-                    <MudStack Row="true" AlignItems="AlignItems.Center">
-                        <MudTextField @bind-Value="EditName" Immediate="true" Label="Name" MaxLength="100" id="edit-name" />
-                        <MudTextField @bind-Value="EditDescription" Label="Description" MaxLength="2000" id="edit-description" />
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveEditAsync"
-                                   Disabled="@(Busy || string.IsNullOrWhiteSpace(EditName))" id="save">Save</MudButton>
-                        <MudButton OnClick="CancelEdit" id="cancel">Cancel</MudButton>
-                    </MudStack>
-                }
-                else
-                {
-                    <MudStack Row="true" AlignItems="AlignItems.Center">
-                        <MudStack Spacing="0" Class="flex-grow-1">
-                            <MudLink Href="@($"projects/{project.Id}")" Typo="Typo.h6">@project.Name</MudLink>
-                            @if (project.Description is not null)
-                            {
-                                <MudText Typo="Typo.body2">@project.Description</MudText>
-                            }
-                            <MudText Typo="Typo.caption">Updated @Updated(project)</MudText>
-                        </MudStack>
-                        @if (ConfirmingDeleteId == project.Id)
+                    <article class="@($"tile project accent-{AccentOf(project)}")" @key="project.Id">
+                        <div class="tile-head">
+                            <MudLink Href="@($"projects/{project.Id}")" Typo="Typo.h6" Underline="Underline.None" Class="tile-link">@project.Name</MudLink>
+                            <div class="actions">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => RenameAsync(project)" Disabled="Busy"
+                                               aria-label="@($"Rename {project.Name}")" id="@($"rename-{project.Id}")" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => DeleteAsync(project)" Disabled="Busy"
+                                               aria-label="@($"Delete {project.Name}")" id="@($"delete-{project.Id}")" />
+                            </div>
+                        </div>
+                        @if (project.Description is not null)
                         {
-                            <MudText Typo="Typo.body2">Delete "@project.Name" with its files?</MudText>
-                            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="() => DeleteAsync(project.Id)" Disabled="Busy" id="confirm-delete">Delete</MudButton>
-                            <MudButton OnClick="() => ConfirmingDeleteId = null" id="keep">Keep</MudButton>
+                            <MudText Typo="Typo.body2" Class="description">@project.Description</MudText>
                         }
-                        else
-                        {
-                            <MudButton OnClick="() => StartEdit(project)" StartIcon="@Icons.Material.Filled.Edit" id="@($"edit-{project.Id}")">Rename</MudButton>
-                            <MudButton OnClick="() => ConfirmingDeleteId = project.Id" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" id="@($"delete-{project.Id}")">Delete</MudButton>
-                        }
-                    </MudStack>
+                        <div class="tile-foot">
+                            <WidgetIconList Widgets="project.Widgets" />
+                            <MudText Typo="Typo.caption" Class="updated">Updated @Updated(project)</MudText>
+                        </div>
+                    </article>
                 }
-            </MudPaper>
+            </div>
         }
+        else
+        {
+            <MudSimpleTable Hover="true" Dense="true" Outlined="true" id="list">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Widgets</th>
+                        <th>Updated</th>
+                        <th><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var project in Result.Items)
+                    {
+                        <tr class="@($"row project accent-{AccentOf(project)}")" @key="project.Id">
+                            <td>
+                                <span class="dot"></span>
+                                <MudLink Href="@($"projects/{project.Id}")">@project.Name</MudLink>
+                                @if (project.Description is not null)
+                                {
+                                    <MudText Typo="Typo.caption" Class="description">@project.Description</MudText>
+                                }
+                            </td>
+                            <td><WidgetIconList Widgets="project.Widgets" Max="5" /></td>
+                            <td class="updated">@Updated(project)</td>
+                            <td class="actions">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => RenameAsync(project)" Disabled="Busy"
+                                               aria-label="@($"Rename {project.Name}")" id="@($"rename-{project.Id}")" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => DeleteAsync(project)" Disabled="Busy"
+                                               aria-label="@($"Delete {project.Name}")" id="@($"delete-{project.Id}")" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+
+        <div class="pager">
+            <div class="page-size">
+                <MudText Typo="Typo.body2">Items per page:</MudText>
+                <MudSelect T="int" Value="PageSize" ValueChanged="ChangePageSizeAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                           aria-label="Items per page" id="page-size">
+                    @foreach (var size in PreferencesDto.ProjectPageSizes)
+                    {
+                        <MudSelectItem T="int" Value="size">@size</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            <MudText Typo="Typo.body2" id="range">@Range</MudText>
+            <MudPagination Count="PageCount" Selected="Result.Page" SelectedChanged="GoToPageAsync" Size="Size.Small" Color="Color.Primary" id="pages" />
+        </div>
     }
 </MudStack>

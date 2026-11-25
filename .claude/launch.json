@@ -9,9 +9,10 @@
         "--project",
         "src/Flowchemy.Web",
         "--launch-profile",
-        "http"
+        "https"
       ],
-      "port": 5080
+      "port": 7080,
+      "url": "https://localhost:7080"
     }
   ]
 }

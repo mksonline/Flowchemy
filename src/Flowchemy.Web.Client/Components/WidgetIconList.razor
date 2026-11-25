@@ -1,0 +1,20 @@
+<div class="widget-icons">
+    @if (Widgets.Count == 0)
+    {
+        <MudText Typo="Typo.caption" Class="no-widgets">No widgets yet</MudText>
+    }
+    else
+    {
+        @foreach (var widget in Widgets.Take(Max))
+        {
+            <span class="widget-icon" @key="widget.Type">
+                <MudIcon Icon="@WidgetIcons.Find(widget.Icon)" Title="@widget.Name" Size="Size.Small" />
+            </span>
+        }
+
+        @if (Widgets.Count > Max)
+        {
+            <MudText Typo="Typo.caption" Class="more-widgets">+ @(Widgets.Count - Max) more</MudText>
+        }
+    }
+</div>

@@ -30,6 +30,8 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "DELETE", $"/api/v1/credentials/{Missing}" },
         { "POST", $"/api/v1/credentials/{Missing}/test" },
         { "GET", "/api/v1/limits" },
+        { "GET", "/api/v1/preferences" },
+        { "PUT", "/api/v1/preferences" },
     };
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
@@ -61,7 +63,8 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/projects/{id}", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/projects/{id}/files", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"api/v1/projects/{id}/files", FileApiTests.Upload("notes.md", "hi"u8.ToArray()), ct)).StatusCode);
-        Assert.Empty((await other.GetFromJsonAsync<JsonElement[]>("api/v1/projects", ct))!);
+        var otherList = await other.GetFromJsonAsync<JsonElement>("api/v1/projects", ct);
+        Assert.Equal((0, 0), (otherList.GetProperty("items").GetArrayLength(), otherList.GetProperty("total").GetInt32()));
         Assert.Equal("Ada's project", (await owner.GetFromJsonAsync<JsonElement>($"api/v1/projects/{id}", ct)).GetProperty("name").GetString());
     }
 
@@ -107,7 +110,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Empty((await client.GetFromJsonAsync<JsonElement[]>("api/v1/projects", TestContext.Current.CancellationToken))!);
+        Assert.Equal(0, (await client.GetFromJsonAsync<JsonElement>("api/v1/projects", TestContext.Current.CancellationToken)).GetProperty("total").GetInt32());
     }
 
     [Fact]

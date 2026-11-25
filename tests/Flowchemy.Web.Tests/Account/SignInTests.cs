@@ -151,7 +151,8 @@ public sealed class SignInTests : IAsyncLifetime
 
         var html = await client.GetStringAsync(new Uri("/projects", UriKind.Relative), TestContext.Current.CancellationToken);
 
-        Assert.Contains("ada@flowchemy.test", html, StringComparison.Ordinal);
+        // Only a signed-in user gets the theme switch, so the server rendered the page with the sign-in state.
+        Assert.Contains("Switch to the dark theme", html, StringComparison.Ordinal);
         Assert.Contains("_framework/blazor.web", html, StringComparison.Ordinal);
     }
 

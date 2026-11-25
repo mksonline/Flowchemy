@@ -5,6 +5,7 @@ using Flowchemy.Web.Client.Api;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
+using MudBlazor;
 using MudBlazor.Services;
 
 namespace Flowchemy.Web.Client.Tests.TestDoubles;
@@ -25,6 +26,7 @@ public abstract class ClientTestContext : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
         Services.AddSingleton<IFlowchemyApi>(Api);
+        Services.AddScoped<UserPreferencesState>();
         Services.AddSingleton<AntiforgeryStateProvider>(new FakeAntiforgery(AntiforgeryToken));
         Authorization = AddAuthorization();
         Authorization.SetAuthorized(UserName);
@@ -42,6 +44,29 @@ public abstract class ClientTestContext : BunitContext
 
     /// <summary>bUnit's navigation manager, which records navigations.</summary>
     protected BunitNavigationManager Navigation => Services.GetRequiredService<BunitNavigationManager>();
+
+    /// <summary>The signed-in user's preferences, as the pages see them.</summary>
+    protected UserPreferencesState Preferences => Services.GetRequiredService<UserPreferencesState>();
+
+    /// <summary>Renders the popover and dialog hosts that the layout provides in the app.</summary>
+    /// <returns>The dialog host, where open dialogs render.</returns>
+    protected IRenderedComponent<MudDialogProvider> RenderHosts()
+    {
+        Render<MudPopoverProvider>();
+        return Render<MudDialogProvider>();
+    }
+
+    /// <summary>The button with the given text, for dialogs whose buttons have no id.</summary>
+    /// <typeparam name="T">The component that rendered the buttons.</typeparam>
+    /// <param name="cut">The rendered component.</param>
+    /// <param name="text">The button text.</param>
+    /// <returns>The button.</returns>
+    protected static IElement Button<T>(IRenderedComponent<T> cut, string text)
+        where T : IComponent
+    {
+        ArgumentNullException.ThrowIfNull(cut);
+        return cut.FindAll("button").Single(button => button.TextContent.Trim() == text);
+    }
 
     /// <summary>The text field with the given id: MudBlazor puts the id on the input element.</summary>
     /// <typeparam name="T">The component under test.</typeparam>

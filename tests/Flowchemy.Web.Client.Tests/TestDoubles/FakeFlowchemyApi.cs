@@ -45,8 +45,11 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <summary>The cancellation token of every call, in order.</summary>
     public List<CancellationToken> Tokens { get; } = [];
 
+    /// <summary>Every preferences change received, in order.</summary>
+    public List<PreferencesChangeDto> SavedPreferences { get; } = [];
+
     /// <summary>Replaces the project list's answer, for tests that control when it arrives.</summary>
-    public Func<string?, CancellationToken, Task<IReadOnlyList<ProjectDto>>>? ProjectsAnswer { get; set; }
+    public Func<string?, CancellationToken, Task<ProjectPageDto>>? ProjectsAnswer { get; set; }
 
     /// <summary>Makes every call to <paramref name="method"/> throw <paramref name="exception"/>.</summary>
     /// <param name="method">The method name, such as <c>nameof(IFlowchemyApi.GetProjectsAsync)</c>.</param>
@@ -64,13 +67,20 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <summary>Adds a project.</summary>
     /// <param name="name">Its name.</param>
     /// <param name="description">Its description.</param>
+    /// <param name="widgets">The widget types it uses.</param>
     /// <returns>The project.</returns>
-    public ProjectDto AddProject(string name, string? description = null)
+    public ProjectDto AddProject(string name, string? description = null, IReadOnlyList<ProjectWidgetDto>? widgets = null)
     {
-        var project = new ProjectDto(NextId(), name, description, Now, Now);
+        var project = new ProjectDto(NextId(), name, description, Now, Now, widgets ?? []);
         Projects.Add(project);
         return project;
     }
+
+    /// <summary>A page of projects as the server would answer it.</summary>
+    /// <param name="items">The projects on the page.</param>
+    /// <param name="total">The number of matches on all pages; the item count when not given.</param>
+    /// <returns>The first page, of 6.</returns>
+    public static ProjectPageDto PageOf(IReadOnlyList<ProjectDto> items, int? total = null) => new(items, total ?? items.Count, 1, 6);
 
     /// <summary>Adds a file to a project.</summary>
     /// <param name="projectId">The project.</param>
@@ -85,12 +95,18 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(string? search, CancellationToken cancellationToken)
+    /// <remarks>Pages like the server: past the end, it serves the last page.</remarks>
+    public Task<ProjectPageDto> GetProjectsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
     {
-        Record($"GetProjects {search}", cancellationToken);
-        return ProjectsAnswer?.Invoke(search, cancellationToken)
-            ?? Task.FromResult<IReadOnlyList<ProjectDto>>(
-                [.. Projects.Where(project => string.IsNullOrWhiteSpace(search) || project.Name.Contains(search, StringComparison.OrdinalIgnoreCase))]);
+        Record($"GetProjects {search}|{page}|{pageSize}", cancellationToken);
+        if (ProjectsAnswer is not null)
+        {
+            return ProjectsAnswer(search, cancellationToken);
+        }
+
+        var matches = Projects.Where(project => string.IsNullOrWhiteSpace(search) || project.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+        var served = Math.Min(page, Math.Max(1, (matches.Count + pageSize - 1) / pageSize));
+        return Task.FromResult(new ProjectPageDto([.. matches.Skip((served - 1) * pageSize).Take(pageSize)], matches.Count, served, pageSize));
     }
 
     /// <inheritdoc />
@@ -218,6 +234,15 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     {
         Record("GetLimits", cancellationToken);
         return Task.FromResult(Limits);
+    }
+
+    /// <inheritdoc />
+    public Task<PreferencesDto> SavePreferencesAsync(PreferencesChangeDto change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        Record($"SavePreferences {change.Theme}|{change.ProjectView}|{change.ProjectPageSize}", cancellationToken);
+        SavedPreferences.Add(change);
+        return Task.FromResult(change.ApplyTo(PreferencesDto.Default));
     }
 
     private static ApiException NotFound() => new("Not Found", 404);

@@ -3,11 +3,13 @@ namespace Flowchemy.Web.Client.Api;
 /// <summary>The server API the pages use (<c>/api/v1</c>). Failures throw <see cref="ApiException"/>.</summary>
 public interface IFlowchemyApi
 {
-    /// <summary>Lists projects, most recently changed first.</summary>
+    /// <summary>Lists a page of projects, most recently changed first.</summary>
     /// <param name="search">Only projects whose name contains this text, if given.</param>
+    /// <param name="page">The page, counted from 1; past the end, the server serves the last page.</param>
+    /// <param name="pageSize">Projects per page, 1 to 100.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The projects.</returns>
-    Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(string? search, CancellationToken cancellationToken);
+    /// <returns>The page, with the total number of matching projects.</returns>
+    Task<ProjectPageDto> GetProjectsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken);
 
     /// <summary>Gets a project.</summary>
     /// <param name="id">The project id.</param>
@@ -94,4 +96,10 @@ public interface IFlowchemyApi
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The limits.</returns>
     Task<LimitsDto> GetLimitsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Changes some of the signed-in user's preferences; the server keeps the others as stored.</summary>
+    /// <param name="change">The values to change.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The preferences as stored after the change.</returns>
+    Task<PreferencesDto> SavePreferencesAsync(PreferencesChangeDto change, CancellationToken cancellationToken);
 }

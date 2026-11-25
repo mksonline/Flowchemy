@@ -13,8 +13,8 @@ public sealed class FlowchemyApiTests : IDisposable
 
     private static readonly Dictionary<string, (Func<IFlowchemyApi, CancellationToken, Task> Call, string Method, string Path, object? Answer)> Calls = new()
     {
-        ["GetProjects"] = ((api, ct) => api.GetProjectsAsync(null, ct), "GET", "/api/v1/projects", Array.Empty<ProjectDto>()),
-        ["GetProjectsSearch"] = ((api, ct) => api.GetProjectsAsync("a b&c", ct), "GET", "/api/v1/projects?search=a%20b%26c", Array.Empty<ProjectDto>()),
+        ["GetProjects"] = ((api, ct) => api.GetProjectsAsync(null, 1, 6, ct), "GET", "/api/v1/projects?page=1&pageSize=6", Page()),
+        ["GetProjectsSearch"] = ((api, ct) => api.GetProjectsAsync("a b&c", 2, 12, ct), "GET", "/api/v1/projects?page=2&pageSize=12&search=a%20b%26c", Page()),
         ["GetProject"] = ((api, ct) => api.GetProjectAsync(Id, ct), "GET", $"/api/v1/projects/{Id}", Project()),
         ["CreateProject"] = ((api, ct) => api.CreateProjectAsync(new ProjectInputDto("N", "D"), ct), "POST", "/api/v1/projects", Project()),
         ["UpdateProject"] = ((api, ct) => api.UpdateProjectAsync(Id, new ProjectInputDto("N", null), ct), "PUT", $"/api/v1/projects/{Id}", Project()),
@@ -29,6 +29,7 @@ public sealed class FlowchemyApiTests : IDisposable
         ["DeleteCredential"] = ((api, ct) => api.DeleteCredentialAsync(Id, ct), "DELETE", $"/api/v1/credentials/{Id}", null),
         ["TestCredential"] = ((api, ct) => api.TestCredentialAsync(Id, ct), "POST", $"/api/v1/credentials/{Id}/test", new CredentialTestDto(true, "It works.", null)),
         ["GetLimits"] = ((api, ct) => api.GetLimitsAsync(ct), "GET", "/api/v1/limits", new LimitsDto(1024, [".md"])),
+        ["SavePreferences"] = ((api, ct) => api.SavePreferencesAsync(new PreferencesChangeDto(Theme: ThemeMode.Dark), ct), "PUT", "/api/v1/preferences", PreferencesDto.Default),
     };
 
     private readonly RecordingHandler _handler = new();
@@ -70,6 +71,31 @@ public sealed class FlowchemyApiTests : IDisposable
         await CreateApi("token-1").CreateProjectAsync(new ProjectInputDto("Hello", "First"), Token);
 
         Assert.Equal("{\"name\":\"Hello\",\"description\":\"First\"}", Assert.Single(_handler.Requests).Body);
+    }
+
+    [Fact]
+    public async Task SavePreferences_Change_SendsOnlyTheChangedValuesByTheirJsonNames()
+    {
+        _handler.Respond = _ => RecordingHandler.Text("{\"theme\":\"dark\",\"projectView\":\"list\",\"projectPageSize\":12}", HttpStatusCode.OK);
+
+        var saved = await CreateApi("token-1").SavePreferencesAsync(new PreferencesChangeDto(Theme: ThemeMode.Dark, ProjectPageSize: 12), Token);
+
+        Assert.Equal("{\"theme\":\"dark\",\"projectPageSize\":12}", Assert.Single(_handler.Requests).Body);
+        Assert.Equal(new PreferencesDto(ThemeMode.Dark, ProjectView.List, 12), saved);
+    }
+
+    [Fact]
+    public async Task GetProjects_Answer_IsReadWithTheWidgetsAndThePage()
+    {
+        _handler.Respond = _ => RecordingHandler.Text(
+            "{\"items\":[{\"id\":\"" + Id + "\",\"name\":\"N\",\"description\":null,\"createdAt\":\"2026-11-01T09:30:00Z\",\"updatedAt\":\"2026-11-01T09:30:00Z\"," +
+            "\"widgets\":[{\"type\":\"flowchemy.llm-chat\",\"name\":\"LLM Chat\",\"icon\":\"SmartToy\"}]}],\"total\":7,\"page\":2,\"pageSize\":6}",
+            HttpStatusCode.OK);
+
+        var page = await CreateApi("token-1").GetProjectsAsync(null, 2, 6, Token);
+
+        Assert.Equal((7, 2, 6), (page.Total, page.Page, page.PageSize));
+        Assert.Equal(new ProjectWidgetDto("flowchemy.llm-chat", "LLM Chat", "SmartToy"), Assert.Single(Assert.Single(page.Items).Widgets));
     }
 
     [Fact]
@@ -116,7 +142,7 @@ public sealed class FlowchemyApiTests : IDisposable
     {
         _handler.Respond = _ => RecordingHandler.Text(body, status, mediaType);
 
-        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetProjectsAsync(null, Token));
+        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetProjectsAsync(null, 1, 6, Token));
 
         Assert.Equal(($"The server answered {(int)status}.", (int)status), (exception.Message, exception.Status));
     }
@@ -137,7 +163,7 @@ public sealed class FlowchemyApiTests : IDisposable
         var failure = new HttpRequestException("No connection could be made.");
         _handler.Respond = _ => throw failure;
 
-        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetProjectsAsync(null, Token));
+        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetProjectsAsync(null, 1, 6, Token));
 
         Assert.Equal(ApiException.Unreachable, exception.Status);
         Assert.StartsWith("Flowchemy can't reach the server.", exception.Message, StringComparison.Ordinal);
@@ -149,7 +175,7 @@ public sealed class FlowchemyApiTests : IDisposable
     {
         _handler.Respond = _ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
 
-        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetProjectsAsync(null, Token));
+        var exception = await Assert.ThrowsAsync<ApiException>(() => CreateApi("token-1").GetProjectsAsync(null, 1, 6, Token));
 
         Assert.Equal((ApiException.Unreachable, "The server took too long to answer. Try again."), (exception.Status, exception.Message));
     }
@@ -160,12 +186,14 @@ public sealed class FlowchemyApiTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateApi("token-1").GetProjectsAsync(null, cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateApi("token-1").GetProjectsAsync(null, 1, 6, cancellation.Token));
     }
 
     public void Dispose() => _http.Dispose();
 
-    private static ProjectDto Project() => new(Id, "N", null, Time, Time);
+    private static ProjectDto Project() => new(Id, "N", null, Time, Time, []);
+
+    private static ProjectPageDto Page() => new([Project()], 1, 1, 6);
 
     private static CredentialDto Credential() => new(Id, "Echo", "echo", new Dictionary<string, string>(), false, true, Time);
 

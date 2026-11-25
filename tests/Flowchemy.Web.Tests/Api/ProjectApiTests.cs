@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Flowchemy.Core.Model;
+using Flowchemy.Core.Serialization;
 using Flowchemy.Infrastructure.Audit;
 using Flowchemy.Infrastructure.Data;
+using Flowchemy.Web.Api;
 using Flowchemy.Web.Client.Api;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -80,11 +83,112 @@ public sealed class ProjectApiTests : IAsyncLifetime
         var final = await FlowchemyAppFactory.CreateProjectAsync(_client, "Final report");
         await SetUpdatedAtAsync(new() { [draft] = new DateTime(2026, 1, 1), [summary] = new DateTime(2026, 1, 2), [final] = new DateTime(2026, 1, 3) });
 
-        var all = (await _client.GetFromJsonAsync<ProjectDto[]>("api/v1/projects", ct))!;
-        var found = (await _client.GetFromJsonAsync<ProjectDto[]>("api/v1/projects?search=%20REPORT%20", ct))!;
+        var all = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects", ct))!;
+        var found = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects?search=%20REPORT%20", ct))!;
 
-        Assert.Equal(["Final report", "Summary", "Report draft"], all.Select(project => project.Name));
-        Assert.Equal([final, draft], found.Select(project => project.Id));
+        Assert.Equal(["Final report", "Summary", "Report draft"], all.Items.Select(project => project.Name));
+        Assert.Equal((3, 1, ProjectEndpoints.DefaultPageSize), (all.Total, all.Page, all.PageSize));
+        Assert.Equal([final, draft], found.Items.Select(project => project.Id));
+        Assert.Equal(2, found.Total);
+    }
+
+    [Fact]
+    public async Task List_SecondPage_ServesItsProjectsAndTheTotal()
+    {
+        var ids = await CreateProjectsAsync(5);
+
+        var page = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects?page=2&pageSize=2", TestContext.Current.CancellationToken))!;
+
+        Assert.Equal([ids[2], ids[1]], page.Items.Select(project => project.Id));
+        Assert.Equal((5, 2, 2), (page.Total, page.Page, page.PageSize));
+    }
+
+    [Fact]
+    public async Task List_PagePastTheEnd_ServesTheLastPage()
+    {
+        var ids = await CreateProjectsAsync(3);
+
+        var page = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects?page=9&pageSize=2", TestContext.Current.CancellationToken))!;
+
+        Assert.Equal([ids[0]], page.Items.Select(project => project.Id));
+        Assert.Equal((3, 2), (page.Total, page.Page));
+    }
+
+    [Fact]
+    public async Task List_NoProjects_IsAnEmptyFirstPage()
+    {
+        var page = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects?page=4&pageSize=6", TestContext.Current.CancellationToken))!;
+
+        Assert.Empty(page.Items);
+        Assert.Equal((0, 1, 6), (page.Total, page.Page, page.PageSize));
+    }
+
+    [Theory]
+    [InlineData("page=0", "page")]
+    [InlineData("pageSize=0", "pageSize")]
+    [InlineData("pageSize=101", "pageSize")]
+    public async Task List_BadPaging_Is400ValidationProblem(string query, string field)
+    {
+        var response = await _client.GetAsync($"api/v1/projects?{query}", TestContext.Current.CancellationToken);
+
+        await AssertProblemAsync(response, field);
+    }
+
+    [Fact]
+    public async Task List_Widgets_AreNamedFromTheCatalogInTheOrderOfFirstUse()
+    {
+        var id = await FlowchemyAppFactory.CreateProjectAsync(_client, "Hello World");
+        await SetWorkflowAsync(id, WorkflowDocument.MainId, Workflow("flowchemy.text-input", "flowchemy.llm-chat", "flowchemy.text-input", "acme.mystery"));
+        await AddWorkflowAsync(id, "a-summary", Workflow("flowchemy.text-output", "flowchemy.llm-chat"));
+
+        var page = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects", TestContext.Current.CancellationToken))!;
+
+        Assert.Equal(
+            [
+                new ProjectWidgetDto("flowchemy.text-input", "Text Input", "TextFields"),
+                new ProjectWidgetDto("flowchemy.llm-chat", "LLM Chat", "SmartToy"),
+                new ProjectWidgetDto("acme.mystery", "acme.mystery", null),
+                new ProjectWidgetDto("flowchemy.text-output", "Text Output", "Output"),
+            ],
+            Assert.Single(page.Items).Widgets);
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("null")]
+    [InlineData("{\"id\":\"main\",\"name\":\"Main\",\"widgets\":null}")]
+    [InlineData("{\"id\":\"main\",\"name\":\"Main\",\"widgets\":[null]}")]
+    [InlineData("{\"id\":\"main\",\"name\":\"Main\",\"widgets\":[{\"id\":\"a\",\"type\":null,\"version\":1,\"position\":{\"x\":0,\"y\":0}}]}")]
+    public async Task List_UnreadableWorkflow_ShowsNoWidgets(string document)
+    {
+        var id = await FlowchemyAppFactory.CreateProjectAsync(_client, "Broken");
+        await SetWorkflowAsync(id, WorkflowDocument.MainId, document);
+
+        var page = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects", TestContext.Current.CancellationToken))!;
+
+        Assert.Empty(Assert.Single(page.Items).Widgets);
+    }
+
+    [Fact]
+    public async Task List_WidgetWithoutAType_IsLeftOut()
+    {
+        var id = await FlowchemyAppFactory.CreateProjectAsync(_client, "Odd");
+        await SetWorkflowAsync(id, WorkflowDocument.MainId, Workflow("", "flowchemy.text-output"));
+
+        var page = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects", TestContext.Current.CancellationToken))!;
+
+        Assert.Equal(["flowchemy.text-output"], Assert.Single(page.Items).Widgets.Select(widget => widget.Type));
+    }
+
+    [Fact]
+    public async Task Get_Project_ListsItsWidgets()
+    {
+        var id = await FlowchemyAppFactory.CreateProjectAsync(_client, "Hello World");
+        await SetWorkflowAsync(id, WorkflowDocument.MainId, Workflow("flowchemy.prompt-template"));
+
+        var project = (await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{id}", TestContext.Current.CancellationToken))!;
+
+        Assert.Equal([new ProjectWidgetDto("flowchemy.prompt-template", "Prompt Template", "Notes")], project.Widgets);
     }
 
     [Fact]
@@ -92,10 +196,12 @@ public sealed class ProjectApiTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         var id = await FlowchemyAppFactory.CreateProjectAsync(_client, "Draft");
+        await SetWorkflowAsync(id, WorkflowDocument.MainId, Workflow("flowchemy.text-input"));
 
         var response = await _client.PutAsJsonAsync($"api/v1/projects/{id}", new ProjectInputDto("Final", "  "), ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Text Input", Assert.Single((await response.Content.ReadFromJsonAsync<ProjectDto>(ct))!.Widgets).Name);
         var project = (await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{id}", ct))!;
         Assert.Equal("Final", project.Name);
         Assert.Null(project.Description);
@@ -134,6 +240,56 @@ public sealed class ProjectApiTests : IAsyncLifetime
         var response = await _client.GetAsync($"api/v1/projects/{Guid.Empty}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    // A workflow document with one widget of each type, written the way the server stores workflows.
+    private static string Workflow(params string[] types) => JsonSerializer.Serialize(
+        new WorkflowDocument
+        {
+            Id = WorkflowDocument.MainId,
+            Name = "Main",
+            Widgets = [.. types.Select((type, index) => new WidgetNode { Id = $"w{index}", Type = type, Version = 1, Position = new Position(index * 100, 0) })],
+        },
+        FlowchemyJsonContext.Default.WorkflowDocument);
+
+    // Projects updated a day apart, oldest first, so the list order doesn't depend on the clock.
+    private async Task<List<Guid>> CreateProjectsAsync(int count)
+    {
+        var ids = new List<Guid>();
+        for (var i = 0; i < count; i++)
+        {
+            ids.Add(await FlowchemyAppFactory.CreateProjectAsync(_client, $"Project {i}"));
+        }
+
+        await SetUpdatedAtAsync(ids.Select((id, day) => (id, day)).ToDictionary(pair => pair.id, pair => new DateTime(2026, 1, 1).AddDays(pair.day)));
+        return ids;
+    }
+
+    private async Task SetWorkflowAsync(Guid projectId, string workflowId, string document)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
+        var workflow = await db.Workflows.IgnoreQueryFilters().SingleAsync(row => row.ProjectId == projectId && row.WorkflowId == workflowId, TestContext.Current.CancellationToken);
+        workflow.Document = document;
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task AddWorkflowAsync(Guid projectId, string workflowId, string document)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
+        var main = await db.Workflows.IgnoreQueryFilters().AsNoTracking().SingleAsync(row => row.ProjectId == projectId, TestContext.Current.CancellationToken);
+        db.Workflows.Add(new ProjectWorkflow
+        {
+            Id = Guid.NewGuid(),
+            WorkspaceId = main.WorkspaceId,
+            ProjectId = projectId,
+            WorkflowId = workflowId,
+            Document = document,
+            Version = 1,
+            UpdatedAt = main.UpdatedAt,
+        });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
     // Fixed timestamps, so the order doesn't depend on the clock.

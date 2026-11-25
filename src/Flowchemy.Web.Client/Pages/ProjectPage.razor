@@ -5,7 +5,15 @@
 <PageTitle>@(Project?.Name ?? "Project") · Flowchemy</PageTitle>
 
 <MudStack Spacing="3">
-    <MudLink Href="projects" id="back">← All projects</MudLink>
+    <div class="top-bar">
+        <MudIconButton Href="projects" Icon="@Icons.Material.Filled.ArrowBack" aria-label="Back to projects" id="back" />
+        @if (Project is not null)
+        {
+            <MudText Typo="Typo.h5" HtmlTag="h1" id="name">@Project.Name</MudText>
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="RenameAsync" Disabled="Busy"
+                           aria-label="Rename the project" id="rename" />
+        }
+    </div>
 
     @if (Error is not null)
     {
@@ -21,7 +29,6 @@
     }
     else
     {
-        <MudText Typo="Typo.h4">@Project.Name</MudText>
         @if (Project.Description is not null)
         {
             <MudText id="description">@Project.Description</MudText>
@@ -49,7 +56,7 @@
                     {
                         <MudListItem T="string" @key="file.Id" Icon="@Icons.Material.Filled.Description">
                             <MudStack Row="true" AlignItems="AlignItems.Center">
-                                <MudText Class="flex-grow-1">@file.FileName <MudText Typo="Typo.caption" Inline="true">(@Size(file.Length))</MudText></MudText>
+                                <MudText Class="flex-grow-1">@file.FileName <MudText Typo="Typo.caption" Inline="true">(@SizeText(file.Length))</MudText></MudText>
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" aria-label="@($"Delete {file.FileName}")"
                                                OnClick="() => DeleteFileAsync(file.Id)" Disabled="Busy" id="@($"delete-{file.Id}")" />
                             </MudStack>

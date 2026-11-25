@@ -1,0 +1,121 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Flowchemy.Infrastructure.Data;
+using Flowchemy.Web.Client.Api;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Flowchemy.Web.Tests.Api;
+
+/// <summary>The signed-in user's preferences (DEC-028): read, saved, checked and kept apart per user.</summary>
+public sealed class PreferencesApiTests : IAsyncLifetime
+{
+    private readonly FlowchemyAppFactory _factory = new();
+    private HttpClient _client = null!;
+
+    public async ValueTask InitializeAsync() => _client = await _factory.SignedInClientAsync("ada@flowchemy.test");
+
+    public ValueTask DisposeAsync() => _factory.DisposeAsync();
+
+    [Fact]
+    public async Task Get_NewUser_IsTheDefaultsWithReadableNames()
+    {
+        var json = await _client.GetFromJsonAsync<JsonElement>("api/v1/preferences", TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            ("light", "tiles", 6),
+            (json.GetProperty("theme").GetString(), json.GetProperty("projectView").GetString(), json.GetProperty("projectPageSize").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Put_Valid_IsKeptForTheUser()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var preferences = new PreferencesDto(ThemeMode.Dark, ProjectView.List, 24);
+
+        var response = await _client.PutAsJsonAsync("api/v1/preferences", preferences, ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(preferences, await response.Content.ReadFromJsonAsync<PreferencesDto>(ct));
+        Assert.Equal(preferences, await _client.GetFromJsonAsync<PreferencesDto>("api/v1/preferences", ct));
+    }
+
+    [Fact]
+    public async Task Put_OneValue_KeepsTheOthersAsStored()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesChangeDto(Theme: ThemeMode.Dark), ct);
+
+        // A tab that still has the old theme changes only the view, so the theme set elsewhere stays.
+        var response = await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesChangeDto(ProjectView: ProjectView.List), ct);
+
+        var expected = new PreferencesDto(ThemeMode.Dark, ProjectView.List, 6);
+        Assert.Equal(expected, await response.Content.ReadFromJsonAsync<PreferencesDto>(ct));
+        Assert.Equal(expected, await _client.GetFromJsonAsync<PreferencesDto>("api/v1/preferences", ct));
+    }
+
+    [Fact]
+    public async Task Put_ValuesOutOfRange_Is400WithEachField()
+    {
+        using var content = new StringContent("{\"theme\":5,\"projectView\":9,\"projectPageSize\":7}", System.Text.Encoding.UTF8, "application/json");
+
+        var response = await _client.PutAsync("api/v1/preferences", content, TestContext.Current.CancellationToken);
+
+        var errors = await ProjectApiTests.AssertProblemAsync(response, "theme");
+        Assert.True(errors.TryGetProperty("projectView", out _));
+        Assert.Equal("Show 6, 12 or 24 projects per page.", errors.GetProperty("projectPageSize")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Put_UnknownName_Is400()
+    {
+        using var content = new StringContent("{\"theme\":\"blue\",\"projectView\":\"tiles\",\"projectPageSize\":6}", System.Text.Encoding.UTF8, "application/json");
+
+        var response = await _client.PutAsync("api/v1/preferences", content, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Preferences_OfAnotherUser_StayApart()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+
+        await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesDto(ThemeMode.Dark, ProjectView.List, 12), ct);
+
+        Assert.Equal(PreferencesDto.Default, await other.GetFromJsonAsync<PreferencesDto>("api/v1/preferences", ct));
+    }
+
+    [Fact]
+    public async Task Put_AccountDeleted_Is404()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<FlowchemyUser>>();
+            Assert.True((await users.DeleteAsync((await users.FindByEmailAsync("ada@flowchemy.test"))!)).Succeeded);
+        }
+
+        var response = await _client.PutAsJsonAsync("api/v1/preferences", PreferencesDto.Default, ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Page_DarkPreference_IsRenderedDarkFromTheStart()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var light = await _client.GetStringAsync(new Uri("/projects", UriKind.Relative), ct);
+        await _client.PutAsJsonAsync("api/v1/preferences", PreferencesDto.Default with { Theme = ThemeMode.Dark }, ct);
+
+        var dark = await _client.GetStringAsync(new Uri("/projects", UriKind.Relative), ct);
+
+        Assert.Contains(DarkBackground, dark, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(DarkBackground, light, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The dark palette's background, as MudBlazor writes it into the page's theme styles.
+    private const string DarkBackground = "--mud-palette-background: rgba(18,19,28,1)";
+}

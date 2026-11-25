@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components.Forms;
@@ -18,9 +19,16 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
     private const string Root = "api/v1/";
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(string? search, CancellationToken cancellationToken) =>
-        SendAsync<IReadOnlyList<ProjectDto>>(
-            HttpMethod.Get, string.IsNullOrWhiteSpace(search) ? "projects" : $"projects?search={Uri.EscapeDataString(search)}", null, cancellationToken);
+    public Task<ProjectPageDto> GetProjectsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var path = string.Create(CultureInfo.InvariantCulture, $"projects?page={page}&pageSize={pageSize}");
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            path += "&search=" + Uri.EscapeDataString(search);
+        }
+
+        return SendAsync<ProjectPageDto>(HttpMethod.Get, path, null, cancellationToken);
+    }
 
     /// <inheritdoc />
     public Task<ProjectDto> GetProjectAsync(Guid id, CancellationToken cancellationToken) =>
@@ -80,6 +88,10 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
     /// <inheritdoc />
     public Task<LimitsDto> GetLimitsAsync(CancellationToken cancellationToken) =>
         SendAsync<LimitsDto>(HttpMethod.Get, "limits", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<PreferencesDto> SavePreferencesAsync(PreferencesChangeDto change, CancellationToken cancellationToken) =>
+        SendAsync<PreferencesDto>(HttpMethod.Put, "preferences", JsonContent.Create(change, options: JsonSerializerOptions.Web), cancellationToken);
 
     // A call whose answer has a JSON body.
     private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken)

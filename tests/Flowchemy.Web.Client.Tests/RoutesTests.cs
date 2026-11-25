@@ -1,5 +1,8 @@
 using Bunit;
+using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Tests.TestDoubles;
+using MudBlazor;
+using MudBlazor.Extensions;
 
 namespace Flowchemy.Web.Client.Tests;
 
@@ -13,6 +16,15 @@ public sealed class RoutesTests : ClientTestContext
 
         Assert.Contains("No projects yet.", cut.Markup, StringComparison.Ordinal);
         Assert.NotEmpty(cut.FindAll(".mud-nav-link"));
+    }
+
+    [Fact]
+    public void Preferences_FromTheServer_StartTheAppInThatTheme()
+    {
+        var cut = Render<Routes>(parameters => parameters.Add(routes => routes.Preferences, PreferencesDto.Default with { Theme = ThemeMode.Dark }));
+
+        Assert.True(cut.FindComponent<MudThemeProvider>().Instance.GetState(x => x.IsDarkMode));
+        Assert.Equal(ThemeMode.Dark, Preferences.Current.Theme);
     }
 
     [Fact]

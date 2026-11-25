@@ -67,7 +67,11 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
         base.OnModelCreating(builder);
 
         builder.Entity<Workspace>().Property(workspace => workspace.Name).HasMaxLength(Workspace.MaxNameLength);
-        builder.Entity<FlowchemyUser>().HasOne<Workspace>().WithMany().HasForeignKey(user => user.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<FlowchemyUser>(user =>
+        {
+            user.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            user.Property(row => row.Preferences).HasMaxLength(FlowchemyUser.MaxPreferencesLength);
+        });
 
         builder.Entity<Project>(project =>
         {
