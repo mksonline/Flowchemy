@@ -1,0 +1,159 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.RegularExpressions;
+using Flowchemy.Infrastructure.Data;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Flowchemy.Web.Tests;
+
+/// <summary>
+/// The real Flowchemy server in memory: Production environment over HTTPS, a temporary data folder, no private
+/// networks (so outbound calls never leave the test) and every log message captured.
+/// </summary>
+public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
+{
+    /// <summary>The header the WebAssembly client sends its antiforgery token in.</summary>
+    public const string AntiforgeryHeader = "X-XSRF-TOKEN";
+
+    private readonly string _dataDirectory = Path.Join(Path.GetTempPath(), "flowchemy-web-tests", Guid.NewGuid().ToString("N"));
+
+    public FlowchemyAppFactory()
+    {
+        ClientOptions.BaseAddress = new Uri("https://localhost/");
+        ClientOptions.AllowAutoRedirect = false;
+    }
+
+    /// <summary>Sign-in, setup and credential tests allowed per minute; high so only the rate-limit tests hit it.</summary>
+    public int SensitiveRequestsPerMinute { get; init; } = 1000;
+
+    /// <summary>The upload limit in bytes.</summary>
+    public long UploadBytes { get; init; } = 4096;
+
+    /// <summary>Whether outbound calls may reach private and loopback addresses; off unless a test needs a local server.</summary>
+    public bool AllowPrivateNetworks { get; init; }
+
+    /// <summary>Every message the server logged.</summary>
+    public ConcurrentQueue<string> Logs { get; } = new();
+
+    /// <summary>Creates an account in a workspace of its own, as an administrator would.</summary>
+    /// <param name="email">The sign-in email.</param>
+    /// <param name="password">The password.</param>
+    /// <returns>The account.</returns>
+    public async Task<FlowchemyUser> AddUserAsync(string email, string password)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
+        var workspace = new Workspace { Id = Guid.NewGuid(), Name = email, CreatedAt = DateTime.UnixEpoch };
+        db.Workspaces.Add(workspace);
+        await db.SaveChangesAsync();
+        var user = new FlowchemyUser { UserName = email, Email = email, EmailConfirmed = true, WorkspaceId = workspace.Id };
+        var result = await scope.ServiceProvider.GetRequiredService<UserManager<FlowchemyUser>>().CreateAsync(user, password);
+        Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Description)));
+        return user;
+    }
+
+    /// <summary>Creates an account and returns a client signed in as it, with the API antiforgery header set.</summary>
+    /// <param name="email">The sign-in email.</param>
+    /// <returns>The signed-in client.</returns>
+    public async Task<HttpClient> SignedInClientAsync(string email)
+    {
+        const string password = "correct horse battery";
+        await AddUserAsync(email, password);
+        var client = CreateClient();
+        var response = await PostFormAsync(client, "/account/login", "login", new() { ["Input.Email"] = email, ["Input.Password"] = password });
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        client.DefaultRequestHeaders.Add(AntiforgeryHeader, await AntiforgeryTokenAsync(client));
+        return client;
+    }
+
+    /// <summary>Reads a fresh antiforgery token (bound to the client's current user) from the sign-in form.</summary>
+    /// <param name="client">The client, whose cookies hold the token's other half.</param>
+    /// <param name="page">A page with a static form.</param>
+    /// <returns>The request token.</returns>
+    public static async Task<string> AntiforgeryTokenAsync(HttpClient client, string page = "/account/login")
+    {
+        var html = await client.GetStringAsync(new Uri(page, UriKind.Relative));
+        var match = TokenPattern().Match(html);
+        Assert.True(match.Success, "The page has no antiforgery token.");
+        return WebUtility.HtmlDecode(match.Groups[1].Value);
+    }
+
+    /// <summary>Posts a static Blazor form the way a browser does: the handler name, the fields and the page's token.</summary>
+    /// <param name="client">The client.</param>
+    /// <param name="page">The page with the form.</param>
+    /// <param name="formName">The form's <c>FormName</c>.</param>
+    /// <param name="fields">The fields.</param>
+    /// <returns>The response.</returns>
+    public static async Task<HttpResponseMessage> PostFormAsync(HttpClient client, string page, string formName, Dictionary<string, string> fields)
+    {
+        var token = await AntiforgeryTokenAsync(client, page);
+        fields["_handler"] = formName;
+        fields["__RequestVerificationToken"] = token;
+        using var content = new FormUrlEncodedContent(fields);
+        return await client.PostAsync(new Uri(page, UriKind.Relative), content);
+    }
+
+    /// <summary>Creates a project through the API.</summary>
+    /// <param name="client">A signed-in client.</param>
+    /// <param name="name">The project name.</param>
+    /// <returns>The new project's id.</returns>
+    public static async Task<Guid> CreateProjectAsync(HttpClient client, string name)
+    {
+        var response = await client.PostAsJsonAsync("api/v1/projects", new { name });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<IdOnly>())!.Id;
+    }
+
+    /// <inheritdoc />
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Production");
+        builder.UseSetting("Flowchemy:DataDirectory", _dataDirectory);
+        builder.UseSetting("Flowchemy:Network:AllowPrivateNetworks", AllowPrivateNetworks ? "true" : "false");
+        builder.UseSetting("Flowchemy:Limits:SensitiveRequestsPerMinute", SensitiveRequestsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting("Flowchemy:Limits:UploadBytes", UploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(new CapturingLoggerProvider(Logs)));
+    }
+
+    /// <inheritdoc />
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        SqliteConnection.ClearAllPools();
+        if (Directory.Exists(_dataDirectory))
+        {
+            Directory.Delete(_dataDirectory, recursive: true);
+        }
+    }
+
+    [GeneratedRegex("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"")]
+    private static partial Regex TokenPattern();
+
+    private sealed record IdOnly(Guid Id);
+
+    private sealed class CapturingLoggerProvider(ConcurrentQueue<string> messages) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(messages);
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class CapturingLogger(ConcurrentQueue<string> messages) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            messages.Enqueue(formatter(state, exception) + exception);
+    }
+}

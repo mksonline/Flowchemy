@@ -1,0 +1,202 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace Flowchemy.Web.Tests.Api;
+
+/// <summary>
+/// The rules every endpoint shares: 401 without a session, 404 for another workspace's ids, antiforgery on writes,
+/// security headers on every response and rate limits on sensitive requests (docs/SECURITY.md).
+/// </summary>
+public sealed class ApiSecurityTests : IAsyncLifetime
+{
+    private static readonly Guid Missing = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private readonly FlowchemyAppFactory _factory = new();
+
+    public static TheoryData<string, string> Endpoints => new()
+    {
+        { "GET", "/api/v1/projects" },
+        { "POST", "/api/v1/projects" },
+        { "GET", $"/api/v1/projects/{Missing}" },
+        { "PUT", $"/api/v1/projects/{Missing}" },
+        { "DELETE", $"/api/v1/projects/{Missing}" },
+        { "GET", $"/api/v1/projects/{Missing}/files" },
+        { "POST", $"/api/v1/projects/{Missing}/files" },
+        { "DELETE", $"/api/v1/projects/{Missing}/files/{Missing}" },
+        { "GET", "/api/v1/credential-kinds" },
+        { "GET", "/api/v1/credentials" },
+        { "POST", "/api/v1/credentials" },
+        { "PUT", $"/api/v1/credentials/{Missing}" },
+        { "DELETE", $"/api/v1/credentials/{Missing}" },
+        { "POST", $"/api/v1/credentials/{Missing}/test" },
+        { "GET", "/api/v1/limits" },
+    };
+
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
+    public ValueTask DisposeAsync() => _factory.DisposeAsync();
+
+    [Theory]
+    [MemberData(nameof(Endpoints))]
+    public async Task Endpoint_WithoutSession_Is401(string method, string path)
+    {
+        await _factory.AddUserAsync("ada@flowchemy.test", "correct horse battery");
+        using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = JsonContent.Create(new { }) };
+
+        var response = await _factory.CreateClient().SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Projects_OfAnotherWorkspace_Are404AndUnlisted()
+    {
+        var owner = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+        var id = await FlowchemyAppFactory.CreateProjectAsync(owner, "Ada's project");
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/projects/{id}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"api/v1/projects/{id}", new { name = "Stolen" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/projects/{id}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/projects/{id}/files", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"api/v1/projects/{id}/files", FileApiTests.Upload("notes.md", "hi"u8.ToArray()), ct)).StatusCode);
+        Assert.Empty((await other.GetFromJsonAsync<JsonElement[]>("api/v1/projects", ct))!);
+        Assert.Equal("Ada's project", (await owner.GetFromJsonAsync<JsonElement>($"api/v1/projects/{id}", ct)).GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Files_OfAnotherWorkspace_Are404()
+    {
+        var owner = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+        var projectId = await FlowchemyAppFactory.CreateProjectAsync(owner, "Ada's project");
+        var otherProject = await FlowchemyAppFactory.CreateProjectAsync(other, "Bob's project");
+        var ct = TestContext.Current.CancellationToken;
+        var upload = await owner.PostAsync($"api/v1/projects/{projectId}/files", FileApiTests.Upload("notes.md", "hi"u8.ToArray()), ct);
+        var fileId = (await upload.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/projects/{projectId}/files/{fileId}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/projects/{otherProject}/files/{fileId}", ct)).StatusCode);
+        Assert.Single((await owner.GetFromJsonAsync<JsonElement[]>($"api/v1/projects/{projectId}/files", ct))!);
+    }
+
+    [Fact]
+    public async Task Credentials_OfAnotherWorkspace_Are404AndUnlisted()
+    {
+        var owner = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await owner.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Ada's echo"), ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"api/v1/credentials/{id}", CredentialApiTests.Echo("Stolen"), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"api/v1/credentials/{id}/test", null, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/credentials/{id}", ct)).StatusCode);
+        Assert.Empty((await other.GetFromJsonAsync<JsonElement[]>("api/v1/credentials", ct))!);
+        Assert.Single((await owner.GetFromJsonAsync<JsonElement[]>("api/v1/credentials", ct))!);
+    }
+
+    [Fact]
+    public async Task Write_WithoutAntiforgeryToken_Is400ProblemAndChangesNothing()
+    {
+        var client = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        client.DefaultRequestHeaders.Remove(FlowchemyAppFactory.AntiforgeryHeader);
+
+        var response = await client.PostAsJsonAsync("api/v1/projects", new { name = "Forged" }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Empty((await client.GetFromJsonAsync<JsonElement[]>("api/v1/projects", TestContext.Current.CancellationToken))!);
+    }
+
+    [Fact]
+    public async Task Write_WithAnotherUsersToken_Is400()
+    {
+        var client = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+        client.DefaultRequestHeaders.Remove(FlowchemyAppFactory.AntiforgeryHeader);
+        client.DefaultRequestHeaders.Add(FlowchemyAppFactory.AntiforgeryHeader, other.DefaultRequestHeaders.GetValues(FlowchemyAppFactory.AntiforgeryHeader));
+
+        var response = await client.PostAsJsonAsync("api/v1/projects", new { name = "Forged" }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_WithoutAntiforgeryToken_Is400()
+    {
+        var client = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var projectId = await FlowchemyAppFactory.CreateProjectAsync(client, "Docs");
+        client.DefaultRequestHeaders.Remove(FlowchemyAppFactory.AntiforgeryHeader);
+
+        var response = await client.PostAsync($"api/v1/projects/{projectId}/files", FileApiTests.Upload("notes.md", "hi"u8.ToArray()), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/account/login")]
+    [InlineData("/api/v1/projects")]
+    [InlineData("/healthz")]
+    public async Task Response_Always_CarriesTheSecurityHeaders(string path)
+    {
+        await _factory.AddUserAsync("ada@flowchemy.test", "correct horse battery");
+
+        var response = await _factory.CreateClient().GetAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
+
+        var csp = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("default-src 'self'", csp, StringComparison.Ordinal);
+        Assert.Contains("script-src 'self' 'wasm-unsafe-eval'", csp, StringComparison.Ordinal);
+        Assert.Contains("frame-ancestors 'none'", csp, StringComparison.Ordinal);
+        Assert.DoesNotContain("unsafe-eval'", csp.Replace("wasm-unsafe-eval'", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("DENY", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Single(response.Headers.GetValues("Permissions-Policy"));
+    }
+
+    [Fact]
+    public async Task UnknownPage_SignedIn_Is404()
+    {
+        var client = await _factory.SignedInClientAsync("ada@flowchemy.test");
+
+        var response = await client.GetAsync(new Uri("/no-such-page", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SignInPage_TooManyRequests_Is429()
+    {
+        await using var factory = new FlowchemyAppFactory { SensitiveRequestsPerMinute = 2 };
+        await factory.AddUserAsync("ada@flowchemy.test", "correct horse battery");
+        var client = factory.CreateClient();
+        var ct = TestContext.Current.CancellationToken;
+
+        await client.GetAsync(new Uri("/account/login", UriKind.Relative), ct);
+        await client.GetAsync(new Uri("/account/login", UriKind.Relative), ct);
+        var third = await client.GetAsync(new Uri("/account/login", UriKind.Relative), ct);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+    }
+
+    [Fact]
+    public async Task CredentialTest_TooManyRequests_Is429()
+    {
+        await using var factory = new FlowchemyAppFactory { SensitiveRequestsPerMinute = 3 };
+        var client = await factory.SignedInClientAsync("ada@flowchemy.test");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await client.PostAsJsonAsync("api/v1/credentials", CredentialApiTests.Echo("Echo"), ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
+        // The sign-in above used one request of the sign-in policy; the credential-test policy is separate.
+        var statuses = new List<HttpStatusCode>();
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            statuses.Add((await client.PostAsync($"api/v1/credentials/{id}/test", null, ct)).StatusCode);
+        }
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
+    }
+}

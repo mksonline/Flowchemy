@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "flowchemy-web",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/Flowchemy.Web",
+        "--launch-profile",
+        "http"
+      ],
+      "port": 5080
+    }
+  ]
+}

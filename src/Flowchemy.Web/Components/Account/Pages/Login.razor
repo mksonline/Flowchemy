@@ -1,0 +1,22 @@
+@page "/account/login"
+@attribute [EnableRateLimiting(RateLimits.SignIn)]
+
+<PageTitle>Sign in · Flowchemy</PageTitle>
+
+<h1>Sign in</h1>
+
+@if (Error is not null)
+{
+    <p class="error" role="alert">@Error</p>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="SignInAsync" FormName="login">
+    <DataAnnotationsValidator />
+    <label for="email">Email</label>
+    <InputText id="email" @bind-Value="Input.Email" autocomplete="username" />
+    <ValidationMessage For="() => Input.Email" />
+    <label for="password">Password</label>
+    <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="current-password" />
+    <ValidationMessage For="() => Input.Password" />
+    <button type="submit">Sign in</button>
+</EditForm>
