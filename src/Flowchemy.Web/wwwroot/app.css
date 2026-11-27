@@ -1,12 +1,14 @@
-/* Flowchemy: static account pages, styled to match the MudBlazor theme (FlowchemyTheme). */
+/* Flowchemy: static account pages, styled to match the MudBlazor theme (FlowchemyTheme). The app's own pages take
+   their background and text colours from the theme (light or dark), so only the account pages set them here. */
 html, body {
     margin: 0;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background: #F7F7FB;
-    color: #1F2335;
 }
 
 .account {
+    box-sizing: border-box;
+    background: #F7F7FB;
+    color: #1F2335;
     min-height: 100vh;
     display: flex;
     align-items: center;
