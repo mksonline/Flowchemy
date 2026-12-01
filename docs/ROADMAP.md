@@ -6,8 +6,8 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
 - Document formats: PDF (PdfPig, Apache-2.0) and Word (DocumentFormat.OpenXml, MIT) parsers. Proves "new format = new parser, no widget change".
 - Canvas productivity: undo/redo, copy/paste, multi-select, duplicate, auto-layout, minimap.
 - Streaming LLM responses into the output panel.
-- Templates gallery: starter workflows (hello world, summarize a document) importable in one click.
-- Dynamic ports, e.g. one input per prompt-template variable.
+- Templates gallery: starter workflows (hello world, summarize a document) importable in one click. → Iteration 1 (Marketplace, R1.42)
+- Dynamic ports, e.g. one input per prompt-template variable. Ports that follow a property arrive with Run Tool → Iteration 1 (R1.37); per-variable ports stay here.
 
 ## Outputs (the "desired outputs" goal)
 - Markdown/HTML report output with a sanitized preview.
@@ -27,20 +27,16 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
 - Agents and tools, only with allowlists, approvals and sandboxing (`SECURITY.md` §4).
 - More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Anthropic, Google, AWS Bedrock.
 
-## From the owner's screenshots (Iteration 1 · Q10)
-Menu items the owner showed that wait for later, with the owner's notes:
-- **Assistants:** preset AI assistants on a local Ollama or an online API key, several of them, ready to use in any project. Credentials cover this for now; presets (credential, model, system prompt) could build on them.
-- **Tools:** custom scripts (PowerShell or Python) that projects can use. Needs sandboxing, allowlists and approvals first (`SECURITY.md` §4).
-- **Variables:** global variables that projects can use.
-- **API Keys:** global API keys that projects use by name; close to Credentials and to the public API.
-- **Document Stores:** pre-configured stores such as Google Drive, OneDrive or a local folder.
-- **Executions:** the runs of every project (see run history below).
-- **Marketplaces** and **Save as template:** see the templates gallery above.
+## From the owner's screenshots → Iteration 1 (Q11, R1.36–R1.42)
+Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketplace and Save as template are defined and planned in Iteration 1 (M7–M9). What stays here:
+- Sharing templates between installs through an online marketplace.
+- The workflow's `</>` panel: calling a workflow from outside, which needs the public API (see Platform).
+- Agents that pick tools by themselves (see AI).
 
 ## Platform
 - Community widget packages: load widget assemblies from NuGet packages or a plugins folder (admin-installed, signed). Guard plugin code first: widget constructors, property setters, `Validate()` and data converters, so a faulty plugin can't break an import or a run (DEC-020).
 - PostgreSQL provider; cloud deployment guides (Azure Container Apps, AWS ECS/App Runner); shared Data Protection key storage.
-- Run history and re-runs; parallel branches; scheduling; running a workflow through the API with an API key.
+- Re-runs (run history itself → Iteration 1, Executions); parallel branches; scheduling; running a workflow through the API with an API key.
 - Teams: multi-user workspaces, roles and invitations; passkeys and two-factor sign-in; OIDC.
 - Export bundles that include uploaded files (`.flowchemy.zip`).
 - Data export and delete-my-data.
