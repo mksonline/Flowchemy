@@ -15,7 +15,7 @@ Run it locally with the [.NET 10 SDK](https://dotnet.microsoft.com/download). Fl
 dotnet dev-certs https --trust
 dotnet run --project src/Flowchemy.Web     # then open https://localhost:7080
 ```
-The first visit asks you to create the administrator account. Then you can add projects (shown as tiles or a list), upload `.md` and `.txt` files, add credentials (Echo works offline; [Ollama](https://ollama.com) for local models; any OpenAI-compatible server) and switch between the light and dark themes. Data is kept in `src/Flowchemy.Web/App_Data`; delete that folder to start over.
+The first visit asks you to create the administrator account. Then you can add projects (shown as tiles or a list, each with an optional category), upload `.md` and `.txt` files to a project (its settings menu → Files), add credentials (Echo works offline; [Ollama](https://ollama.com) for local models; any OpenAI-compatible server) and switch between the light and dark themes. Data is kept in `src/Flowchemy.Web/App_Data`; delete that folder to start over.
 
 The workflow editor arrives later in Iteration 1, and so does Docker (`docker compose up --build`, over HTTPS with a self-signed certificate).
 

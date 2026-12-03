@@ -41,8 +41,11 @@
 - Prefer the BCL and `Microsoft.Extensions.*`. Every new package needs a licence check (`docs/SECURITY.md`), a row in `docs/DECISIONS.md` → Packages, and the owner's OK.
 
 ## UI
-- MudBlazor components and the shared theme; styles in `.razor.css`; JavaScript interop only in the canvas module.
+- MudBlazor components and the shared theme; styles in `.razor.css`; JavaScript interop only in the canvas module and the keyboard-shortcuts module (`wwwroot/js/shortcuts.js`, used through `FocusShortcut`, DEC-035).
+- Layouts get the theme and the MudBlazor hosts from `FlowchemyProviders`; the project page uses `EditorLayout` (the full window), every other page `MainLayout`.
+- A control whose feature a later milestone builds says so when used ("… arrives in milestone M4 of this iteration") rather than doing nothing; a section without its page yet shows `ComingSoon`.
 - Every interactive element is labelled and reachable by keyboard.
+- Text and icons keep the WCAG contrast minimums in both themes (4.5:1 for text, 3:1 for icons); a test checks the palette's colour pairs, and pages reflow down to 320px wide.
 - Pages that call the API derive from `ApiPageBase` (`@inherits ApiPageBase`): load data in `LoadAsync`, wrap other calls in `RunAsync`, pass `PageToken` to every call, and disable buttons while `Busy`.
 - API request and response types live in `Flowchemy.Web.Client.Api` and end in `Dto`.
 - Components that several pages use live in `Flowchemy.Web.Client.Components`; a dialog opens through a static `ShowAsync` on its component, which returns the result or `null` when cancelled.
