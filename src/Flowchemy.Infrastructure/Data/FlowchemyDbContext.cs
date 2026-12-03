@@ -78,6 +78,7 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
             project.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
             project.Property(row => row.Name).HasMaxLength(Project.MaxNameLength);
             project.Property(row => row.Description).HasMaxLength(Project.MaxDescriptionLength);
+            project.Property(row => row.Category).HasMaxLength(Project.MaxCategoryLength);
             project.HasIndex(row => new { row.WorkspaceId, row.UpdatedAt });
             project.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
             project.HasMany(row => row.Workflows).WithOne().HasForeignKey(workflow => workflow.ProjectId).OnDelete(DeleteBehavior.Cascade);

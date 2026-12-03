@@ -8,11 +8,9 @@ namespace Flowchemy.Web.Client.Api;
 /// </summary>
 /// <param name="Theme">The new theme, or <see langword="null"/> to keep it.</param>
 /// <param name="ProjectView">The new Projects view, or <see langword="null"/> to keep it.</param>
-/// <param name="ProjectPageSize">The new page size, one of <see cref="PreferencesDto.ProjectPageSizes"/>, or <see langword="null"/> to keep it.</param>
 public sealed record PreferencesChangeDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ThemeMode? Theme = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectView? ProjectView = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ProjectPageSize = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectView? ProjectView = null)
 {
     /// <summary>Applies the change to a set of preferences.</summary>
     /// <param name="preferences">The preferences before the change.</param>
@@ -20,6 +18,6 @@ public sealed record PreferencesChangeDto(
     public PreferencesDto ApplyTo(PreferencesDto preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        return new(Theme ?? preferences.Theme, ProjectView ?? preferences.ProjectView, ProjectPageSize ?? preferences.ProjectPageSize);
+        return new(Theme ?? preferences.Theme, ProjectView ?? preferences.ProjectView);
     }
 }

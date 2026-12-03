@@ -1,9 +1,6 @@
 @inherits LayoutComponentBase
 
-<MudThemeProvider Theme="FlowchemyTheme.Theme" IsDarkMode="IsDark" />
-<MudPopoverProvider />
-<MudDialogProvider />
-<MudSnackbarProvider />
+<FlowchemyProviders />
 
 <MudLayout>
     <MudAppBar Elevation="1" Dense="true">
@@ -28,14 +25,18 @@
             </Authorized>
         </AuthorizeView>
     </MudAppBar>
-    <MudDrawer @bind-Open="NavigationOpen" ClipMode="DrawerClipMode.Always" Elevation="0" Variant="DrawerVariant.Persistent">
-        <MudNavMenu>
-            <MudNavLink Href="projects" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AccountTree">Projects</MudNavLink>
-            <MudNavLink Href="credentials" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Key">Credentials</MudNavLink>
-        </MudNavMenu>
+    <MudDrawer @bind-Open="NavigationOpen" ClipMode="DrawerClipMode.Always" Elevation="0" Variant="DrawerVariant.Persistent" Width="248px">
+        <div class="navigation">
+            <MudNavMenu aria-label="Main">
+                @foreach (var section in Sections)
+                {
+                    <MudNavLink @key="section.Href" Href="@section.Href" Match="NavLinkMatch.Prefix" Icon="@section.Icon">@section.Title</MudNavLink>
+                }
+            </MudNavMenu>
+        </div>
     </MudDrawer>
     <MudMainContent>
-        <MudContainer MaxWidth="MaxWidth.Large" Class="py-6">
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-8 px-4 px-sm-10">
             @Body
         </MudContainer>
     </MudMainContent>

@@ -70,18 +70,18 @@ public sealed class FlowchemyApiTests : IDisposable
 
         await CreateApi("token-1").CreateProjectAsync(new ProjectInputDto("Hello", "First"), Token);
 
-        Assert.Equal("{\"name\":\"Hello\",\"description\":\"First\"}", Assert.Single(_handler.Requests).Body);
+        Assert.Equal("{\"name\":\"Hello\",\"description\":\"First\",\"category\":null}", Assert.Single(_handler.Requests).Body);
     }
 
     [Fact]
     public async Task SavePreferences_Change_SendsOnlyTheChangedValuesByTheirJsonNames()
     {
-        _handler.Respond = _ => RecordingHandler.Text("{\"theme\":\"dark\",\"projectView\":\"list\",\"projectPageSize\":12}", HttpStatusCode.OK);
+        _handler.Respond = _ => RecordingHandler.Text("{\"theme\":\"dark\",\"projectView\":\"list\"}", HttpStatusCode.OK);
 
-        var saved = await CreateApi("token-1").SavePreferencesAsync(new PreferencesChangeDto(Theme: ThemeMode.Dark, ProjectPageSize: 12), Token);
+        var saved = await CreateApi("token-1").SavePreferencesAsync(new PreferencesChangeDto(Theme: ThemeMode.Dark, ProjectView: ProjectView.List), Token);
 
-        Assert.Equal("{\"theme\":\"dark\",\"projectPageSize\":12}", Assert.Single(_handler.Requests).Body);
-        Assert.Equal(new PreferencesDto(ThemeMode.Dark, ProjectView.List, 12), saved);
+        Assert.Equal("{\"theme\":\"dark\",\"projectView\":\"list\"}", Assert.Single(_handler.Requests).Body);
+        Assert.Equal(new PreferencesDto(ThemeMode.Dark, ProjectView.List), saved);
     }
 
     [Fact]

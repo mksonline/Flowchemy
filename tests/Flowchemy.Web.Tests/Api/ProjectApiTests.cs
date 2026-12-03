@@ -65,6 +65,80 @@ public sealed class ProjectApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Create_WithCategory_KeepsItTrimmed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var response = await _client.PostAsJsonAsync("api/v1/projects", new ProjectInputDto("Hello World", null, "  Demos "), ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("Demos", (await response.Content.ReadFromJsonAsync<ProjectDto>(ct))!.Category);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task Create_NoCategory_HasNone(string? category)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var response = await _client.PostAsJsonAsync("api/v1/projects", new ProjectInputDto("Hello World", null, category), ct);
+
+        Assert.Null((await response.Content.ReadFromJsonAsync<ProjectDto>(ct))!.Category);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task Create_CategoryAtTheLimit_KeepsItWhole(string padding)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var category = new string('c', Project.MaxCategoryLength);
+
+        var response = await _client.PostAsJsonAsync("api/v1/projects", new ProjectInputDto("Hello World", null, padding + category + padding), ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(category, (await response.Content.ReadFromJsonAsync<ProjectDto>(ct))!.Category);
+    }
+
+    [Fact]
+    public async Task Create_CategoryTooLong_Is400ValidationProblem()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "api/v1/projects", new ProjectInputDto("Hello World", null, new string('c', Project.MaxCategoryLength + 1)), TestContext.Current.CancellationToken);
+
+        await AssertProblemAsync(response, "category");
+    }
+
+    [Fact]
+    public async Task Update_Category_ChangesItAndClearsIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var id = await FlowchemyAppFactory.CreateProjectAsync(_client, "Draft");
+
+        var set = await _client.PutAsJsonAsync($"api/v1/projects/{id}", new ProjectInputDto("Draft", null, "Reports"), ct);
+        var cleared = await _client.PutAsJsonAsync($"api/v1/projects/{id}", new ProjectInputDto("Draft", null, " "), ct);
+
+        Assert.Equal("Reports", (await set.Content.ReadFromJsonAsync<ProjectDto>(ct))!.Category);
+        Assert.Null((await cleared.Content.ReadFromJsonAsync<ProjectDto>(ct))!.Category);
+        Assert.Null((await _client.GetFromJsonAsync<ProjectDto>($"api/v1/projects/{id}", ct))!.Category);
+    }
+
+    [Fact]
+    public async Task List_Search_MatchesTheDescriptionAndTheCategoryToo()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var described = await CreateAsync(new ProjectInputDto("Alpha", "The weekly REPORT", null));
+        var categorised = await CreateAsync(new ProjectInputDto("Beta", null, "Reports"));
+        var other = await CreateAsync(new ProjectInputDto("Gamma", "Nothing to see", "Demos"));
+        await SetUpdatedAtAsync(new() { [described] = new DateTime(2026, 1, 1), [categorised] = new DateTime(2026, 1, 2), [other] = new DateTime(2026, 1, 3) });
+
+        var found = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects?search=report", ct))!;
+
+        Assert.Equal([categorised, described], found.Items.Select(project => project.Id));
+    }
+
+    [Fact]
     public async Task Create_MalformedJson_Is400()
     {
         using var content = new StringContent("{\"name\":", System.Text.Encoding.UTF8, "application/json");
@@ -240,6 +314,13 @@ public sealed class ProjectApiTests : IAsyncLifetime
         var response = await _client.GetAsync($"api/v1/projects/{Guid.Empty}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private async Task<Guid> CreateAsync(ProjectInputDto input)
+    {
+        var response = await _client.PostAsJsonAsync("api/v1/projects", input, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<ProjectDto>(TestContext.Current.CancellationToken))!.Id;
     }
 
     // A workflow document with one widget of each type, written the way the server stores workflows.

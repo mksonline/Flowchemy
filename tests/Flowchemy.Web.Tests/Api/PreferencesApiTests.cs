@@ -24,15 +24,15 @@ public sealed class PreferencesApiTests : IAsyncLifetime
         var json = await _client.GetFromJsonAsync<JsonElement>("api/v1/preferences", TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ("light", "tiles", 6),
-            (json.GetProperty("theme").GetString(), json.GetProperty("projectView").GetString(), json.GetProperty("projectPageSize").GetInt32()));
+            ("light", "tiles", false),
+            (json.GetProperty("theme").GetString(), json.GetProperty("projectView").GetString(), json.TryGetProperty("projectPageSize", out _)));
     }
 
     [Fact]
     public async Task Put_Valid_IsKeptForTheUser()
     {
         var ct = TestContext.Current.CancellationToken;
-        var preferences = new PreferencesDto(ThemeMode.Dark, ProjectView.List, 24);
+        var preferences = new PreferencesDto(ThemeMode.Dark, ProjectView.List);
 
         var response = await _client.PutAsJsonAsync("api/v1/preferences", preferences, ct);
 
@@ -50,7 +50,7 @@ public sealed class PreferencesApiTests : IAsyncLifetime
         // A tab that still has the old theme changes only the view, so the theme set elsewhere stays.
         var response = await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesChangeDto(ProjectView: ProjectView.List), ct);
 
-        var expected = new PreferencesDto(ThemeMode.Dark, ProjectView.List, 6);
+        var expected = new PreferencesDto(ThemeMode.Dark, ProjectView.List);
         Assert.Equal(expected, await response.Content.ReadFromJsonAsync<PreferencesDto>(ct));
         Assert.Equal(expected, await _client.GetFromJsonAsync<PreferencesDto>("api/v1/preferences", ct));
     }
@@ -58,19 +58,18 @@ public sealed class PreferencesApiTests : IAsyncLifetime
     [Fact]
     public async Task Put_ValuesOutOfRange_Is400WithEachField()
     {
-        using var content = new StringContent("{\"theme\":5,\"projectView\":9,\"projectPageSize\":7}", System.Text.Encoding.UTF8, "application/json");
+        using var content = new StringContent("{\"theme\":5,\"projectView\":9}", System.Text.Encoding.UTF8, "application/json");
 
         var response = await _client.PutAsync("api/v1/preferences", content, TestContext.Current.CancellationToken);
 
         var errors = await ProjectApiTests.AssertProblemAsync(response, "theme");
-        Assert.True(errors.TryGetProperty("projectView", out _));
-        Assert.Equal("Show 6, 12 or 24 projects per page.", errors.GetProperty("projectPageSize")[0].GetString());
+        Assert.Equal("Show projects as tiles or as a list.", errors.GetProperty("projectView")[0].GetString());
     }
 
     [Fact]
     public async Task Put_UnknownName_Is400()
     {
-        using var content = new StringContent("{\"theme\":\"blue\",\"projectView\":\"tiles\",\"projectPageSize\":6}", System.Text.Encoding.UTF8, "application/json");
+        using var content = new StringContent("{\"theme\":\"blue\",\"projectView\":\"tiles\"}", System.Text.Encoding.UTF8, "application/json");
 
         var response = await _client.PutAsync("api/v1/preferences", content, TestContext.Current.CancellationToken);
 
@@ -83,7 +82,7 @@ public sealed class PreferencesApiTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
 
-        await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesDto(ThemeMode.Dark, ProjectView.List, 12), ct);
+        await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesDto(ThemeMode.Dark, ProjectView.List), ct);
 
         Assert.Equal(PreferencesDto.Default, await other.GetFromJsonAsync<PreferencesDto>("api/v1/preferences", ct));
     }

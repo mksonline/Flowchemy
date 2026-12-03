@@ -58,12 +58,6 @@ internal sealed class UserPreferences(FlowchemyDbContext db)
             errors["projectView"] = ["Show projects as tiles or as a list."];
         }
 
-        if (!PreferencesDto.ProjectPageSizes.Contains(preferences.ProjectPageSize))
-        {
-            var sizes = PreferencesDto.ProjectPageSizes;
-            errors["projectPageSize"] = [$"Show {string.Join(", ", sizes.Take(sizes.Count - 1))} or {sizes[^1]} projects per page."];
-        }
-
         return errors;
     }
 

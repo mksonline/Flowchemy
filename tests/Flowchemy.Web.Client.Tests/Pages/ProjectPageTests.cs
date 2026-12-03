@@ -1,18 +1,29 @@
+using System.Reflection;
 using Bunit;
 using Flowchemy.Web.Client.Api;
+using Flowchemy.Web.Client.Layout;
 using Flowchemy.Web.Client.Pages;
 using Flowchemy.Web.Client.Tests.TestDoubles;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Forms;
+using MudBlazor.Extensions;
 
 namespace Flowchemy.Web.Client.Tests.Pages;
 
-/// <summary>A project's page (R1.15, Q10): the top bar with back and rename, upload rules from the server, upload and delete of files.</summary>
+/// <summary>
+/// A project's page as the owner's design shows it (Q10, R1.24): the editor's own top bar with rename, the save state,
+/// Save and the project settings menu, and the canvas with its buttons until the editor arrives in M4.
+/// </summary>
 public sealed class ProjectPageTests : ClientTestContext
 {
     private readonly ProjectDto _project;
 
-    public ProjectPageTests() => _project = Api.AddProject("Hello World", "First try");
+    public ProjectPageTests() => _project = Api.AddProject("Hello World", "First try", category: "Demos");
+
+    [Fact]
+    public void Page_UsesTheFullWindowEditorLayout()
+    {
+        Assert.Equal(typeof(EditorLayout), typeof(ProjectPage).GetCustomAttribute<LayoutAttribute>()?.LayoutType);
+    }
 
     [Fact]
     public void Render_Prerendering_ShowsLoadingAndCallsNothing()
@@ -26,28 +37,22 @@ public sealed class ProjectPageTests : ClientTestContext
     }
 
     [Fact]
-    public void Render_Project_ShowsDetailsAndTheServersUploadRules()
+    public void Render_Project_ShowsTheTopBarAndAnEmptyCanvas()
     {
         var cut = RenderPage();
 
         Assert.Equal("Hello World", cut.Find("h1#name").TextContent);
-        Assert.Equal("First try", cut.Find("#description").TextContent);
-        Assert.Equal("Files of type .md, .txt, up to 20 MB.", cut.Find("#rules").TextContent);
-        Assert.Equal(".md,.txt", cut.Find("#upload").GetAttribute("accept"));
-        Assert.Equal("No files yet.", cut.Find("#no-files").TextContent);
-    }
-
-    [Theory]
-    [InlineData(512, "512 B")]
-    [InlineData(1536, "1.5 KB")]
-    [InlineData(3 * 1024 * 1024, "3 MB")]
-    public void Render_Files_ListsThemWithTheirSize(long length, string size)
-    {
-        Api.AddFile(_project.Id, "notes.md", length);
-
-        var cut = RenderPage();
-
-        Assert.Contains($"notes.md ({size})", cut.Find(".mud-list").TextContent, StringComparison.Ordinal);
+        var back = cut.Find("#back");
+        Assert.Equal(("projects", "Back to projects"), (back.GetAttribute("href"), back.GetAttribute("aria-label")));
+        Assert.Equal("All changes saved", cut.Find("#save-state").TextContent);
+        Assert.True(cut.Find("button#save").HasAttribute("disabled"));
+        Assert.NotNull(cut.Find("#empty-canvas"));
+        Assert.Equal(
+            ["Add a widget", "Check the workflow", "Open the run panel"],
+            new[] { "#add-widget", "#check", "#run" }.Select(id => cut.Find(id).GetAttribute("aria-label")));
+        Assert.Equal(
+            ["Zoom in", "Zoom out", "Fit view", "Lock positions"],
+            cut.FindAll(".controls button").Select(button => button.GetAttribute("aria-label")));
     }
 
     [Fact]
@@ -60,82 +65,151 @@ public sealed class ProjectPageTests : ClientTestContext
     }
 
     [Fact]
-    public void Upload_SmallFile_SendsItAndListsIt()
-    {
-        var cut = RenderPage();
-
-        cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("# Hello", "notes.md"));
-
-        cut.WaitForAssertion(() => Assert.Contains("notes.md", cut.Find(".mud-list").TextContent, StringComparison.Ordinal));
-        var upload = Assert.Single(Api.Uploads);
-        Assert.Equal((_project.Id, "notes.md"), (upload.ProjectId, upload.FileName));
-        Assert.Equal("# Hello"u8.ToArray(), upload.Content);
-    }
-
-    [Fact]
-    public void Upload_FileOverTheServersLimit_IsRefusedWithoutSending()
-    {
-        Api.Limits = new LimitsDto(1024, [".md"]);
-        var cut = RenderPage();
-
-        cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary(new byte[1025], "big.md"));
-
-        Assert.Equal("The file is larger than 1 KB.", cut.Find("#error").TextContent.Trim());
-        Assert.Empty(Api.Uploads);
-    }
-
-    [Fact]
-    public void Upload_ServerRefuses_ShowsTheMessage()
-    {
-        Api.FailWith(nameof(IFlowchemyApi.UploadFileAsync), new ApiException("Flowchemy can read only these file types: .md, .txt.", 400));
-        var cut = RenderPage();
-
-        cut.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("data", "tool.md"));
-
-        cut.WaitForAssertion(() => Assert.Equal("Flowchemy can read only these file types: .md, .txt.", cut.Find("#error").TextContent.Trim()));
-    }
-
-    [Fact]
-    public void DeleteFile_Existing_RemovesIt()
-    {
-        var file = Api.AddFile(_project.Id, "notes.md", 7);
-        var cut = RenderPage();
-
-        cut.Find($"#delete-{file.Id}").Click();
-
-        Assert.Contains($"DeleteFile {file.Id}", Api.Calls);
-        Assert.Equal("No files yet.", cut.Find("#no-files").TextContent);
-    }
-
-    [Fact]
-    public void DeleteFile_AlreadyGone_AsksToReload()
-    {
-        var file = Api.AddFile(_project.Id, "notes.md", 7);
-        Api.FailWith(nameof(IFlowchemyApi.DeleteFileAsync), new ApiException("Not Found", 404));
-        var cut = RenderPage();
-
-        cut.Find($"#delete-{file.Id}").Click();
-
-        Assert.Equal("This project or file no longer exists. Reload the page.", cut.Find("#error").TextContent.Trim());
-    }
-
-    [Fact]
     public void Load_OtherFailure_ShowsTheServersMessage()
     {
-        Api.FailWith(nameof(IFlowchemyApi.GetFilesAsync), new ApiException("The server answered 500.", 500));
+        Api.FailWith(nameof(IFlowchemyApi.GetProjectAsync), new ApiException("The server answered 500.", 500));
 
         var cut = RenderPage();
 
         Assert.Equal("The server answered 500.", cut.Find("#error").TextContent.Trim());
     }
 
-    [Fact]
-    public void Render_TopBar_LeadsBackToProjects()
+    [Theory]
+    [InlineData("#add-widget", "The widget panel arrives in milestone M4 of this iteration.")]
+    [InlineData("#check", "Check arrives in milestone M9 of this iteration.")]
+    [InlineData("#run", "The run panel arrives in milestone M5 of this iteration.")]
+    [InlineData("#zoom-in", "Zoom arrives in milestone M4 of this iteration.")]
+    [InlineData("#zoom-out", "Zoom arrives in milestone M4 of this iteration.")]
+    [InlineData("#fit", "Fit view arrives in milestone M4 of this iteration.")]
+    [InlineData("#lock", "Locking positions arrives in milestone M4 of this iteration.")]
+    public void CanvasButton_NotBuiltYet_SaysWhenItArrives(string id, string message)
     {
         var cut = RenderPage();
 
-        var back = cut.Find("#back");
-        Assert.Equal(("projects", "Back to projects"), (back.GetAttribute("href"), back.GetAttribute("aria-label")));
+        cut.Find($"button{id}").Click();
+
+        Assert.Equal([message], SnackbarMessages);
+    }
+
+    [Fact]
+    public void SettingsMenu_Opened_ListsTheProjectActions()
+    {
+        RenderHosts();
+        var cut = RenderPage();
+
+        cut.Find("button[aria-label='Project settings']").Click();
+
+        Assert.Equal(
+            ["Import", "Export", "Configuration", "Files", "Duplicate", "Save as template", "Delete project"],
+            Popovers.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
+    }
+
+    [Theory]
+    [InlineData("Import", "Import arrives in milestone M5 of this iteration.")]
+    [InlineData("Export", "Export arrives in milestone M5 of this iteration.")]
+    [InlineData("Configuration", "Configuration arrives in milestone M7 of this iteration.")]
+    [InlineData("Duplicate", "Duplicate arrives in milestone M5 of this iteration.")]
+    [InlineData("Save as template", "Save as template arrives in milestone M9 of this iteration.")]
+    public void SettingsMenu_ActionNotBuiltYet_SaysWhenItArrives(string item, string message)
+    {
+        RenderHosts();
+        var cut = RenderPage();
+        cut.Find("button[aria-label='Project settings']").Click();
+
+        MenuItem(item).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal([message], SnackbarMessages));
+    }
+
+    [Fact]
+    public void SettingsMenu_Files_OpensTheProjectsFiles()
+    {
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.Find("button[aria-label='Project settings']").Click();
+
+        MenuItem("Files").Click();
+
+        dialogs.WaitForAssertion(() => Assert.Contains("Files of Hello World", dialogs.Markup, StringComparison.Ordinal));
+        Assert.Contains($"GetFiles {_project.Id}", Api.Calls);
+    }
+
+    [Theory]
+    [InlineData("Files", "Files of Hello World")]
+    [InlineData("Delete project", "Delete \"Hello World\"")]
+    public void SettingsMenu_ItemWithADialog_ClosesTheMenuBeforeTheDialogOpens(string item, string dialogText)
+    {
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.Find("button[aria-label='Project settings']").Click();
+
+        MenuItem(item).Click();
+
+        dialogs.WaitForAssertion(() => Assert.Contains(dialogText, dialogs.Markup, StringComparison.Ordinal));
+        Assert.False(cut.FindComponent<MudBlazor.MudMenu>().Instance.GetState(menu => menu.Open));
+    }
+
+    [Fact]
+    public void SettingsMenu_DeleteConfirmed_DeletesAndGoesBackToProjects()
+    {
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.Find("button[aria-label='Project settings']").Click();
+        MenuItem("Delete project").Click();
+
+        Button(dialogs, "Delete").Click();
+
+        cut.WaitForAssertion(() => Assert.EndsWith("/projects", Navigation.Uri, StringComparison.Ordinal));
+        Assert.Contains($"DeleteProject {_project.Id}", Api.Calls);
+        Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
+    }
+
+    [Fact]
+    public void SettingsMenu_WhileTheDeleteRuns_IsDisabled()
+    {
+        var delete = new TaskCompletionSource();
+        Api.DeleteProjectHold = delete.Task;
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.Find("button[aria-label='Project settings']").Click();
+        MenuItem("Delete project").Click();
+
+        Button(dialogs, "Delete").Click();
+
+        cut.WaitForAssertion(() => Assert.True(cut.Find("button[aria-label='Project settings']").HasAttribute("disabled")));
+        Assert.True(cut.Find("#rename").HasAttribute("disabled"));
+        delete.SetResult();
+        cut.WaitForAssertion(() => Assert.EndsWith("/projects", Navigation.Uri, StringComparison.Ordinal));
+        Assert.Single(Api.Calls, call => call.StartsWith("DeleteProject", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SettingsMenu_DeleteKept_DeletesNothing()
+    {
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.Find("button[aria-label='Project settings']").Click();
+        MenuItem("Delete project").Click();
+
+        Button(dialogs, "Keep").Click();
+
+        dialogs.WaitForAssertion(() => Assert.DoesNotContain("Delete project", dialogs.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain(Api.Calls, call => call.StartsWith("DeleteProject", StringComparison.Ordinal));
+        Assert.Equal("Hello World", cut.Find("h1#name").TextContent);
+    }
+
+    [Fact]
+    public void SettingsMenu_DeleteAlreadyGone_SaysSo()
+    {
+        Api.FailWith(nameof(IFlowchemyApi.DeleteProjectAsync), new ApiException("Not Found", 404));
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.Find("button[aria-label='Project settings']").Click();
+        MenuItem("Delete project").Click();
+
+        Button(dialogs, "Delete").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("This project no longer exists. Go back to Projects.", cut.Find("#error").TextContent.Trim()));
     }
 
     [Fact]
@@ -147,11 +221,12 @@ public sealed class ProjectPageTests : ClientTestContext
 
         var description = dialogs.Find("#project-description");
         Assert.Equal("First try", description.GetAttribute("value") ?? description.TextContent);
+        Assert.Equal("Demos", dialogs.Find("#project-category").GetAttribute("value"));
         dialogs.Find("#project-name").Input("Hello Flowchemy");
         dialogs.Find("#project-save").Click();
 
         cut.WaitForAssertion(() => Assert.Equal("Hello Flowchemy", cut.Find("h1#name").TextContent));
-        Assert.Contains("UpdateProject Hello Flowchemy|First try", Api.Calls);
+        Assert.Contains("UpdateProject Hello Flowchemy|First try|Demos", Api.Calls);
     }
 
     [Fact]
@@ -172,6 +247,7 @@ public sealed class ProjectPageTests : ClientTestContext
     public async Task ProjectDialog_NoDialogService_Throws()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() => Flowchemy.Web.Client.Components.ProjectDialog.ShowAsync(null!, "New project", "Create"));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => Flowchemy.Web.Client.Components.ProjectDialog.ConfirmDeleteAsync(null!, "Hello World"));
     }
 
     private IRenderedComponent<ProjectPage> RenderPage() =>

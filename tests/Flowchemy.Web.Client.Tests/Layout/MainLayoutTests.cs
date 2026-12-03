@@ -18,7 +18,11 @@ public sealed class MainLayoutTests : ClientTestContext
         var cut = RenderLayout();
 
         Assert.Contains("page body", cut.Find(".mud-main-content").TextContent, StringComparison.Ordinal);
-        Assert.Equal(["projects", "credentials"], cut.FindAll(".mud-nav-link").Select(link => link.GetAttribute("href")));
+        Assert.Equal(
+            ["projects", "executions", "assistants", "marketplace", "tools", "credentials", "variables", "api-keys", "document-stores"],
+            cut.FindAll(".mud-nav-link").Select(link => link.GetAttribute("href")));
+        Assert.Equal("Main", cut.Find("nav.mud-navmenu").GetAttribute("aria-label"));
+        Assert.Single(cut.FindAll("nav"));
     }
 
     [Fact]
@@ -140,12 +144,12 @@ public sealed class MainLayoutTests : ClientTestContext
     public async Task Dispose_Layout_StopsFollowingPreferences()
     {
         var cut = RenderLayout();
-        var renders = cut.RenderCount;
 
         cut.Instance.Dispose();
         await cut.InvokeAsync(() => Preferences.SaveAsync(new PreferencesChangeDto(Theme: ThemeMode.Dark), CancellationToken.None));
 
-        Assert.Equal(renders, cut.RenderCount);
+        // The layout no longer renders on its own, so its theme switch still offers the dark theme.
+        Assert.Equal("Switch to the dark theme", cut.Find("#theme").GetAttribute("aria-label"));
     }
 
     [Fact]
@@ -154,6 +158,36 @@ public sealed class MainLayoutTests : ClientTestContext
         Assert.Equal("#5B3FD1", FlowchemyTheme.Theme.PaletteLight.Primary.ToString(MudBlazor.Utilities.MudColorOutputFormats.Hex).ToUpperInvariant());
         Assert.Equal("#9D8CF2", FlowchemyTheme.Theme.PaletteDark.Primary.ToString(MudBlazor.Utilities.MudColorOutputFormats.Hex).ToUpperInvariant());
         Assert.Equal("system-ui", FlowchemyTheme.Theme.Typography.Default.FontFamily![0]);
+    }
+
+    public static TheoryData<string> Palettes => ["light", "dark"];
+
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Theme_TextOnItsColours_KeepsTheContrastMinimums(string name)
+    {
+        Palette palette = name == "light" ? FlowchemyTheme.Theme.PaletteLight : FlowchemyTheme.Theme.PaletteDark;
+
+        // Labels on filled primary buttons are text (4.5:1); the secondary colour carries only the Check button's icon
+        // (3:1); the error red is the Delete project label on menus and dialogs (4.5:1).
+        Assert.InRange(Contrast(palette.Primary, palette.PrimaryContrastText), 4.5, 21);
+        Assert.InRange(Contrast(palette.Secondary, palette.SecondaryContrastText), 3, 21);
+        Assert.InRange(Contrast(palette.Error, palette.Surface), 4.5, 21);
+    }
+
+    private static double Contrast(MudBlazor.Utilities.MudColor first, MudBlazor.Utilities.MudColor second)
+    {
+        static double Channel(byte value)
+        {
+            var share = value / 255.0;
+            return share <= 0.03928 ? share / 12.92 : Math.Pow((share + 0.055) / 1.055, 2.4);
+        }
+
+        static double Luminance(MudBlazor.Utilities.MudColor color) =>
+            (0.2126 * Channel(color.R)) + (0.7152 * Channel(color.G)) + (0.0722 * Channel(color.B));
+
+        var (a, b) = (Luminance(first), Luminance(second));
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
     }
 
     private IRenderedComponent<MainLayout> RenderLayout() =>

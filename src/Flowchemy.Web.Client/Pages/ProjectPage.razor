@@ -1,26 +1,39 @@
 @page "/projects/{Id:guid}"
+@layout EditorLayout
 @attribute [Authorize]
 @inherits ApiPageBase
 
 <PageTitle>@(Project?.Name ?? "Project") · Flowchemy</PageTitle>
 
-<MudStack Spacing="3">
-    <div class="top-bar">
-        <MudIconButton Href="projects" Icon="@Icons.Material.Filled.ArrowBack" aria-label="Back to projects" id="back" />
-        @if (Project is not null)
-        {
-            <MudText Typo="Typo.h5" HtmlTag="h1" id="name">@Project.Name</MudText>
-            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="RenameAsync" Disabled="Busy"
-                           aria-label="Rename the project" id="rename" />
-        }
-    </div>
+<header class="editor-bar">
+    <MudIconButton Href="projects" Icon="@Icons.Material.Filled.ArrowBack" aria-label="Back to projects" id="back" />
+    @if (Project is not null)
+    {
+        <MudText Typo="Typo.h6" HtmlTag="h1" Class="name" id="name">@Project.Name</MudText>
+        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="RenameAsync" Disabled="Busy" aria-label="Rename the project" id="rename" />
+        <div class="spacer"></div>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary" id="save-state">All changes saved</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Disabled="true" id="save">Save</MudButton>
+        <MudMenu @ref="_settingsMenu" Icon="@Icons.Material.Filled.Settings" AriaLabel="Project settings" Disabled="Busy" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" id="project-settings">
+            <MudMenuItem Icon="@Icons.Material.Filled.FileUpload" OnClick="@(() => NotYet("Import", "M5"))">Import</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.FileDownload" OnClick="@(() => NotYet("Export", "M5"))">Export</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.Tune" OnClick="@(() => NotYet("Configuration", "M7"))">Configuration</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.Description" OnClick="FilesAsync">Files</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => NotYet("Duplicate", "M5"))">Duplicate</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.BookmarkAdd" OnClick="@(() => NotYet("Save as template", "M9"))">Save as template</MudMenuItem>
+            <MudDivider />
+            <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="DeleteAsync"><span class="mud-error-text">Delete project</span></MudMenuItem>
+        </MudMenu>
+    }
+</header>
 
+<main class="canvas" aria-label="Workflow canvas">
     @if (Error is not null)
     {
-        <MudAlert Severity="Severity.Error" id="error">@Error</MudAlert>
+        <MudAlert Severity="Severity.Error" Class="canvas-alert" id="error">@Error</MudAlert>
     }
 
-    @if (Project is null || Limits is null)
+    @if (Project is null)
     {
         @if (Error is null)
         {
@@ -29,41 +42,25 @@
     }
     else
     {
-        @if (Project.Description is not null)
-        {
-            <MudText id="description">@Project.Description</MudText>
-        }
-
-        <MudAlert Severity="Severity.Info" Dense="true">The workflow editor arrives in the next milestone; for now, upload the files your workflows will read.</MudAlert>
-
-        <MudPaper Outlined="true" Class="pa-4">
-            <MudText Typo="Typo.h6" GutterBottom="true">Files</MudText>
-            <MudText Typo="Typo.body2" GutterBottom="true" id="rules">@UploadRules</MudText>
-            <InputFile OnChange="UploadAsync" accept="@Accept" disabled="@Busy" aria-label="@($"Upload a file ({Accept})")" id="upload" />
-            @if (Busy)
-            {
-                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2" id="busy" />
-            }
-
-            @if (Files.Count == 0)
-            {
-                <MudText Class="mt-3" id="no-files">No files yet.</MudText>
-            }
-            else
-            {
-                <MudList T="string" Class="mt-2">
-                    @foreach (var file in Files)
-                    {
-                        <MudListItem T="string" @key="file.Id" Icon="@Icons.Material.Filled.Description">
-                            <MudStack Row="true" AlignItems="AlignItems.Center">
-                                <MudText Class="flex-grow-1">@file.FileName <MudText Typo="Typo.caption" Inline="true">(@SizeText(file.Length))</MudText></MudText>
-                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" aria-label="@($"Delete {file.FileName}")"
-                                               OnClick="() => DeleteFileAsync(file.Id)" Disabled="Busy" id="@($"delete-{file.Id}")" />
-                            </MudStack>
-                        </MudListItem>
-                    }
-                </MudList>
-            }
-        </MudPaper>
+        <div class="empty-state" id="empty-canvas">
+            <MudText Typo="Typo.subtitle1">This workflow is empty</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">Press + to add widgets. The workflow editor arrives in milestone M4 of this iteration.</MudText>
+        </div>
+        <div class="side-buttons">
+            <MudFab Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Medium" OnClick="@(() => NotYet("The widget panel", "M4"))"
+                    aria-label="Add a widget" id="add-widget" />
+            <MudFab Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Check" Size="Size.Medium" OnClick="@(() => NotYet("Check", "M9"))"
+                    aria-label="Check the workflow" id="check" />
+        </div>
+        <div class="run-button">
+            <MudFab Color="Color.Primary" StartIcon="@Icons.Material.Filled.Chat" Size="Size.Medium" OnClick="@(() => NotYet("The run panel", "M5"))"
+                    aria-label="Open the run panel" id="run" />
+        </div>
+        <div class="controls" role="toolbar" aria-label="Canvas controls">
+            <MudIconButton Icon="@Icons.Material.Filled.ZoomIn" OnClick="@(() => NotYet("Zoom", "M4"))" aria-label="Zoom in" id="zoom-in" />
+            <MudIconButton Icon="@Icons.Material.Filled.ZoomOut" OnClick="@(() => NotYet("Zoom", "M4"))" aria-label="Zoom out" id="zoom-out" />
+            <MudIconButton Icon="@Icons.Material.Filled.FitScreen" OnClick="@(() => NotYet("Fit view", "M4"))" aria-label="Fit view" id="fit" />
+            <MudIconButton Icon="@Icons.Material.Filled.Lock" OnClick="@(() => NotYet("Locking positions", "M4"))" aria-label="Lock positions" id="lock" />
+        </div>
     }
-</MudStack>
+</main>

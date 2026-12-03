@@ -157,6 +157,28 @@ public sealed class SignInTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Root_SignedIn_RedirectsToTheProjectsPage()
+    {
+        var client = await _factory.SignedInClientAsync("ada@flowchemy.test");
+
+        var response = await client.GetAsync(new Uri("/", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/projects", response.Headers.Location?.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task Root_SignedOut_RedirectsToSignIn()
+    {
+        await _factory.AddUserAsync("ada@flowchemy.test", Password);
+
+        var response = await _factory.CreateClient().GetAsync(new Uri("/", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/account/login", response.Headers.Location?.AbsolutePath);
+    }
+
+    [Fact]
     public async Task AccessDenied_IsAPlainPage()
     {
         await _factory.AddUserAsync("ada@flowchemy.test", Password);

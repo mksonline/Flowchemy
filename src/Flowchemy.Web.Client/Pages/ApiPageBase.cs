@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.Components;
 namespace Flowchemy.Web.Client.Pages;
 
 /// <summary>
-/// The base of every page that calls the Flowchemy API. It loads the page's data only once the page runs in the
+/// The base of every page (and dialog, such as <see cref="Components.ProjectFilesDialog"/>) that calls the Flowchemy
+/// API. It loads the page's data only once the page runs in the
 /// browser (the server prerenders a loading state), shows a failed call as <see cref="Error"/>, marks the page
 /// <see cref="Busy"/> while a call runs, sends an expired session back to the sign-in page and cancels pending calls
 /// when the page goes away. Pages implement <see cref="LoadAsync"/> and wrap their own calls in <see cref="RunAsync"/>.
@@ -66,6 +67,10 @@ public abstract class ApiPageBase : ComponentBase, IDisposable
         ArgumentNullException.ThrowIfNull(action);
         Error = null;
         Busy = true;
+
+        // Show the busy state now: when a dialog came first, the event handler has already paused once, so Blazor would
+        // not render again until the calls are done, and the buttons would look enabled meanwhile.
+        StateHasChanged();
         try
         {
             await action();

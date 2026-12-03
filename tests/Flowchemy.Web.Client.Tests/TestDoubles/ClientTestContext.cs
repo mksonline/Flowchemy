@@ -48,13 +48,26 @@ public abstract class ClientTestContext : BunitContext
     /// <summary>The signed-in user's preferences, as the pages see them.</summary>
     protected UserPreferencesState Preferences => Services.GetRequiredService<UserPreferencesState>();
 
+    /// <summary>The popover host after <see cref="RenderHosts"/>, where open menus render their items.</summary>
+    protected IRenderedComponent<MudPopoverProvider> Popovers { get; private set; } = default!;
+
+    /// <summary>The messages the page showed in snackbars, oldest first.</summary>
+    protected IReadOnlyList<string> SnackbarMessages =>
+        [.. Services.GetRequiredService<ISnackbar>().ShownSnackbars.Select(snackbar => snackbar.Message ?? string.Empty)];
+
     /// <summary>Renders the popover and dialog hosts that the layout provides in the app.</summary>
     /// <returns>The dialog host, where open dialogs render.</returns>
     protected IRenderedComponent<MudDialogProvider> RenderHosts()
     {
-        Render<MudPopoverProvider>();
+        Popovers = Render<MudPopoverProvider>();
         return Render<MudDialogProvider>();
     }
+
+    /// <summary>The open menu item with the given text, in the popover host.</summary>
+    /// <param name="text">The item's text.</param>
+    /// <returns>The item.</returns>
+    protected IElement MenuItem(string text) =>
+        Popovers.FindAll(".mud-menu-item").Single(item => item.TextContent.Trim() == text);
 
     /// <summary>The button with the given text, for dialogs whose buttons have no id.</summary>
     /// <typeparam name="T">The component that rendered the buttons.</typeparam>

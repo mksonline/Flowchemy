@@ -48,6 +48,9 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <summary>Every preferences change received, in order.</summary>
     public List<PreferencesChangeDto> SavedPreferences { get; } = [];
 
+    /// <summary>A delete finishes only once this task has, for tests that look at a page while a delete runs.</summary>
+    public Task DeleteProjectHold { get; set; } = Task.CompletedTask;
+
     /// <summary>Replaces the project list's answer, for tests that control when it arrives.</summary>
     public Func<string?, CancellationToken, Task<ProjectPageDto>>? ProjectsAnswer { get; set; }
 
@@ -68,10 +71,11 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <param name="name">Its name.</param>
     /// <param name="description">Its description.</param>
     /// <param name="widgets">The widget types it uses.</param>
+    /// <param name="category">Its category.</param>
     /// <returns>The project.</returns>
-    public ProjectDto AddProject(string name, string? description = null, IReadOnlyList<ProjectWidgetDto>? widgets = null)
+    public ProjectDto AddProject(string name, string? description = null, IReadOnlyList<ProjectWidgetDto>? widgets = null, string? category = null)
     {
-        var project = new ProjectDto(NextId(), name, description, Now, Now, widgets ?? []);
+        var project = new ProjectDto(NextId(), name, description, Now, Now, widgets ?? [], category);
         Projects.Add(project);
         return project;
     }
@@ -104,7 +108,11 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
             return ProjectsAnswer(search, cancellationToken);
         }
 
-        var matches = Projects.Where(project => string.IsNullOrWhiteSpace(search) || project.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+        // Like the server: the name, the description or the category contains the text.
+        var matches = Projects
+            .Where(project => string.IsNullOrWhiteSpace(search)
+                || new[] { project.Name, project.Description, project.Category }.Any(text => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true))
+            .ToList();
         var served = Math.Min(page, Math.Max(1, (matches.Count + pageSize - 1) / pageSize));
         return Task.FromResult(new ProjectPageDto([.. matches.Skip((served - 1) * pageSize).Take(pageSize)], matches.Count, served, pageSize));
     }
@@ -120,31 +128,31 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     public Task<ProjectDto> CreateProjectAsync(ProjectInputDto input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
-        Record($"CreateProject {input.Name}|{input.Description}", cancellationToken);
-        return Task.FromResult(AddProject(input.Name, input.Description));
+        Record($"CreateProject {input.Name}|{input.Description}|{input.Category}", cancellationToken);
+        return Task.FromResult(AddProject(input.Name, input.Description, category: input.Category));
     }
 
     /// <inheritdoc />
     public Task<ProjectDto> UpdateProjectAsync(Guid id, ProjectInputDto input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
-        Record($"UpdateProject {input.Name}|{input.Description}", cancellationToken);
+        Record($"UpdateProject {input.Name}|{input.Description}|{input.Category}", cancellationToken);
         var index = Projects.FindIndex(project => project.Id == id);
         if (index < 0)
         {
             throw NotFound();
         }
 
-        Projects[index] = Projects[index] with { Name = input.Name, Description = input.Description };
+        Projects[index] = Projects[index] with { Name = input.Name, Description = input.Description, Category = input.Category };
         return Task.FromResult(Projects[index]);
     }
 
     /// <inheritdoc />
-    public Task DeleteProjectAsync(Guid id, CancellationToken cancellationToken)
+    public async Task DeleteProjectAsync(Guid id, CancellationToken cancellationToken)
     {
         Record($"DeleteProject {id}", cancellationToken);
+        await DeleteProjectHold;
         Projects.RemoveAll(project => project.Id == id);
-        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
@@ -240,7 +248,7 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     public Task<PreferencesDto> SavePreferencesAsync(PreferencesChangeDto change, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
-        Record($"SavePreferences {change.Theme}|{change.ProjectView}|{change.ProjectPageSize}", cancellationToken);
+        Record($"SavePreferences {change.Theme}|{change.ProjectView}", cancellationToken);
         SavedPreferences.Add(change);
         return Task.FromResult(change.ApplyTo(PreferencesDto.Default));
     }

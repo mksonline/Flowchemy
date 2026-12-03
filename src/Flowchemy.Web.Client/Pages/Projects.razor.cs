@@ -7,13 +7,17 @@ using MudBlazor;
 namespace Flowchemy.Web.Client.Pages;
 
 /// <summary>
-/// The landing page (R1.13, Q10): projects as coloured tiles or a list, a page at a time, with search, Add New, rename
-/// and delete. The view and the page size are the user's preferences (DEC-028).
+/// The landing page (R1.13, Q10, the owner's Figma design): projects as coloured tiles or a list, six to a page, with
+/// search over name, description and category (Ctrl+F), Add New, rename and delete. The view is the user's preference
+/// (DEC-028).
 /// </summary>
 public sealed partial class Projects
 {
     /// <summary>How many tile colours there are (<c>accent-0</c> to <c>accent-7</c> in the page's styles).</summary>
     public const int AccentCount = 8;
+
+    /// <summary>Projects per page: at most six, as the owner's design shows (Q12).</summary>
+    public const int PageSize = 6;
 
     private int _listVersion;
 
@@ -31,7 +35,6 @@ public sealed partial class Projects
 
     private ProjectView View { get; set; }
 
-    private int PageSize { get; set; }
 
     private int PageCount => Result is null ? 1 : Math.Max(1, (Result.Total + Result.PageSize - 1) / Result.PageSize);
 
@@ -54,17 +57,17 @@ public sealed partial class Projects
     }
 
     /// <inheritdoc />
-    protected override void OnInitialized()
-    {
-        View = Preferences.Current.ProjectView;
-        PageSize = Preferences.Current.ProjectPageSize;
-    }
+    protected override void OnInitialized() => View = Preferences.Current.ProjectView;
 
     /// <inheritdoc />
     protected override Task LoadAsync() => ReloadAsync();
 
-    private static string Updated(ProjectDto project) =>
-        project.UpdatedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+    // Such as "1 Dec 2026, 09:12", with month names and the clock of the user's culture.
+    private static string Updated(ProjectDto project)
+    {
+        var local = project.UpdatedAt.ToLocalTime();
+        return string.Create(CultureInfo.CurrentCulture, $"{local:d MMM yyyy}, {local:t}");
+    }
 
     private Task SearchAsync(string text)
     {
@@ -78,15 +81,6 @@ public sealed partial class Projects
         CurrentPage = page;
         return RunAsync(ReloadAsync);
     }
-
-    // The list changes at once; saving the choice comes after, so a failed save leaves a consistent page.
-    private Task ChangePageSizeAsync(int size) => RunAsync(async () =>
-    {
-        PageSize = size;
-        CurrentPage = 1;
-        await ReloadAsync();
-        await Preferences.SaveAsync(new PreferencesChangeDto(ProjectPageSize: size), PageToken);
-    });
 
     private Task ChangeViewAsync(ProjectView view) => RunAsync(() =>
     {
@@ -110,7 +104,7 @@ public sealed partial class Projects
 
     private async Task RenameAsync(ProjectDto project)
     {
-        if (await ProjectDialog.ShowAsync(Dialogs, "Edit project", "Save", new ProjectInputDto(project.Name, project.Description)) is not { } input)
+        if (await ProjectDialog.ShowAsync(Dialogs, "Edit project", "Save", new ProjectInputDto(project.Name, project.Description, project.Category)) is not { } input)
         {
             return;
         }
@@ -124,14 +118,7 @@ public sealed partial class Projects
 
     private async Task DeleteAsync(ProjectDto project)
     {
-        var confirmed = await Dialogs.ShowMessageBoxAsync(new MessageBoxOptions
-        {
-            Title = "Delete project",
-            Message = $"Delete \"{project.Name}\" with its workflows and files? This can't be undone.",
-            YesText = "Delete",
-            CancelText = "Keep",
-        });
-        if (confirmed != true)
+        if (!await ProjectDialog.ConfirmDeleteAsync(Dialogs, project.Name))
         {
             return;
         }

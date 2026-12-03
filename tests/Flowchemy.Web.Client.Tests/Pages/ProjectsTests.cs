@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Bunit;
 using Flowchemy.Web.Client.Api;
+using Flowchemy.Web.Client.Components;
 using Flowchemy.Web.Client.Pages;
 using Flowchemy.Web.Client.Tests.TestDoubles;
 using Microsoft.AspNetCore.Components;
@@ -184,29 +185,64 @@ public sealed class ProjectsTests : ClientTestContext
     }
 
     [Fact]
-    public async Task PageSize_ChangedOnALaterPage_ReloadsFromPageOneAndSavesTheChoice()
+    public void Pages_AlwaysSix_AndNoPageSizeChoice()
     {
         AddProjects(8);
+
         var cut = RenderProjects();
-        var pagination = cut.FindComponent<MudPagination>();
-        await cut.InvokeAsync(() => pagination.Instance.SelectedChanged.InvokeAsync(2));
-        var pageSize = cut.FindComponent<MudSelect<int>>();
 
-        await cut.InvokeAsync(() => pageSize.Instance.ValueChanged.InvokeAsync(12));
-
-        Assert.Equal("GetProjects |1|12", Api.Calls.Last(call => call.StartsWith("GetProjects", StringComparison.Ordinal)));
-        Assert.Equal(8, cut.FindAll(".project").Count);
-        Assert.Equal(12, Assert.Single(Api.SavedPreferences).ProjectPageSize);
+        Assert.Equal($"GetProjects |1|{Projects.PageSize}", Assert.Single(Api.Calls));
+        Assert.Equal(6, Projects.PageSize);
+        Assert.Empty(cut.FindComponents<MudSelect<int>>());
     }
 
     [Fact]
-    public void PageSize_FromThePreferences_IsAskedFor()
+    public async Task Search_Description_FindsTheProject()
     {
-        Preferences.Initialize(PreferencesDto.Default with { ProjectPageSize = 24 });
+        Api.AddProject("Alpha", "The weekly report");
+        Api.AddProject("Beta");
+        var cut = RenderProjects();
 
-        RenderProjects();
+        await SearchAsync(cut, "weekly");
 
-        Assert.Equal("GetProjects |1|24", Assert.Single(Api.Calls));
+        Assert.Contains("Alpha", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Search_Box_HasThePlaceholderTheLabelAndTheCtrlFHint()
+    {
+        var cut = RenderProjects();
+
+        var input = cut.Find("input#search");
+        Assert.Equal("Search name, description or category", input.GetAttribute("placeholder"));
+        Assert.Equal("Search projects", input.GetAttribute("aria-label"));
+        Assert.Equal("Ctrl+F", cut.Find("kbd.shortcut").TextContent);
+        Assert.Equal("search", cut.FindComponent<FocusShortcut>().Instance.TargetId);
+    }
+
+    [Fact]
+    public void Render_Category_IsShownOnTheTileAndInTheList()
+    {
+        Api.AddProject("Hello World", category: "Demos");
+        Api.AddProject("Bare");
+        var cut = RenderProjects();
+
+        Assert.Equal(["Demos"], cut.FindAll("#tiles .category").Select(chip => chip.TextContent));
+        cut.Find("#view-list").Click();
+        Assert.Equal(["Demos"], cut.FindAll("#list .category").Select(chip => chip.TextContent));
+    }
+
+    [Fact]
+    public void Render_Updated_ShowsTheDayMonthYearAndTime()
+    {
+        var project = Api.AddProject("Hello World");
+        var local = project.UpdatedAt.ToLocalTime();
+
+        var cut = RenderProjects();
+
+        Assert.Equal(
+            string.Create(System.Globalization.CultureInfo.CurrentCulture, $"Updated {local:d MMM yyyy}, {local:t}"),
+            cut.Find("#tiles .updated").TextContent);
     }
 
     [Fact]
@@ -218,9 +254,10 @@ public sealed class ProjectsTests : ClientTestContext
 
         dialogs.Find("#project-name").Input("  Hello World ");
         dialogs.Find("#project-description").Change("First try");
+        dialogs.Find("#project-category").Change(" Demos ");
         dialogs.Find("#project-save").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("CreateProject Hello World|First try", Api.Calls));
+        cut.WaitForAssertion(() => Assert.Contains("CreateProject Hello World|First try|Demos", Api.Calls));
         var created = Assert.Single(Api.Projects);
         Assert.EndsWith($"projects/{created.Id}", Navigation.Uri, StringComparison.Ordinal);
     }
@@ -267,18 +304,20 @@ public sealed class ProjectsTests : ClientTestContext
     [Fact]
     public void Rename_Saved_UpdatesTheProject()
     {
-        var project = Api.AddProject("Draft", "Old");
+        var project = Api.AddProject("Draft", "Old", category: "Demos");
         var dialogs = RenderHosts();
         var cut = Render<Projects>();
         cut.Find($"#rename-{project.Id}").Click();
 
         Assert.Equal("Draft", dialogs.Find("#project-name").GetAttribute("value"));
+        Assert.Equal("Demos", dialogs.Find("#project-category").GetAttribute("value"));
         dialogs.Find("#project-name").Input("Final");
         dialogs.Find("#project-description").Change("  ");
+        dialogs.Find("#project-category").Change("Reports");
         dialogs.Find("#project-save").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Final", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal));
-        Assert.Contains("UpdateProject Final|", Api.Calls);
+        Assert.Contains("UpdateProject Final||Reports", Api.Calls);
     }
 
     [Fact]
@@ -398,7 +437,7 @@ public sealed class ProjectsTests : ClientTestContext
     }
 
     private static IRenderedComponent<MudTextField<string>> SearchField(IRenderedComponent<Projects> cut) =>
-        cut.FindComponents<MudTextField<string>>().First(field => field.Instance.Label == "Search projects");
+        cut.FindComponents<MudTextField<string>>().First(field => field.Instance.Placeholder == "Search name, description or category");
 
     private static Task SearchAsync(IRenderedComponent<Projects> cut, string text)
     {

@@ -47,7 +47,13 @@ internal static class ProjectEndpoints
         project.Description,
         ApiEndpoints.Utc(project.CreatedAt),
         ApiEndpoints.Utc(project.UpdatedAt),
-        ProjectWidgets.Of(workflows, catalog));
+        ProjectWidgets.Of(workflows, catalog),
+        project.Category);
+
+    private static bool Matches(Project project, string text) =>
+        project.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
+        || (project.Description?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (project.Category?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false);
 
     // The workspace's projects are few enough to filter in memory (case-insensitive for every script, unlike SQLite);
     // only the served page's workflows are loaded, to list the widgets each project uses.
@@ -73,7 +79,7 @@ internal static class ProjectEndpoints
         var size = pageSize ?? DefaultPageSize;
         var text = search?.Trim();
         var matches = (await db.Projects.AsNoTracking().ToListAsync(cancellationToken))
-            .Where(project => string.IsNullOrEmpty(text) || project.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+            .Where(project => string.IsNullOrEmpty(text) || Matches(project, text))
             .OrderByDescending(project => project.UpdatedAt)
             .ThenBy(project => project.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(project => project.Id)
@@ -101,7 +107,15 @@ internal static class ProjectEndpoints
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var project = new Project { Id = Guid.NewGuid(), Name = input.Name.Trim(), Description = Normalize(input.Description), CreatedAt = now, UpdatedAt = now };
+        var project = new Project
+        {
+            Id = Guid.NewGuid(),
+            Name = input.Name.Trim(),
+            Description = Normalize(input.Description),
+            Category = Normalize(input.Category),
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
         project.Workflows.Add(new ProjectWorkflow
         {
             Id = Guid.NewGuid(),
@@ -132,6 +146,7 @@ internal static class ProjectEndpoints
 
         project.Name = input.Name.Trim();
         project.Description = Normalize(input.Description);
+        project.Category = Normalize(input.Category);
         project.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(cancellationToken);
         return TypedResults.Ok(ToDto(project, project.Workflows, catalog));
@@ -167,8 +182,14 @@ internal static class ProjectEndpoints
             errors["description"] = [$"Keep the description to {Project.MaxDescriptionLength} characters."];
         }
 
+        if (input.Category?.Trim().Length > Project.MaxCategoryLength)
+        {
+            errors["category"] = [$"Keep the category to {Project.MaxCategoryLength} characters."];
+        }
+
         return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors, title: "The project has problems.");
     }
 
-    private static string? Normalize(string? description) => string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+    // Blank text is stored as no value.
+    private static string? Normalize(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 }

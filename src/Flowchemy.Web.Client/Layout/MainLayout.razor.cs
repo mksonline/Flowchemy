@@ -6,10 +6,13 @@ namespace Flowchemy.Web.Client.Layout;
 
 /// <summary>
 /// The shell (R1.24): a top bar with the navigation button, the light/dark switch and the settings menu (the account
-/// and sign-out), the left navigation, and the page. The theme follows the user's preferences (DEC-028).
+/// and sign-out), the left navigation with every section (<see cref="AppSections"/>), and the page. The theme and the
+/// MudBlazor hosts come from <see cref="FlowchemyProviders"/>.
 /// </summary>
 public sealed partial class MainLayout : IDisposable
 {
+    private static IReadOnlyList<AppSection> Sections => AppSections.All;
+
     [Inject]
     private UserPreferencesState Preferences { get; set; } = default!;
 

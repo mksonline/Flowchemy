@@ -5,8 +5,9 @@ using MudBlazor;
 namespace Flowchemy.Web.Client.Components;
 
 /// <summary>
-/// Asks for a project's name and description: for Add New on the Projects page, and for renaming a project there or
-/// on its own page. Open it with <see cref="ShowAsync"/>.
+/// Asks for a project's name, description and category: for Add New on the Projects page, and for renaming a project
+/// there or on its own page. Open it with <see cref="ShowAsync"/>; <see cref="ConfirmDeleteAsync"/> asks before a
+/// project is deleted from either page.
 /// </summary>
 public sealed partial class ProjectDialog
 {
@@ -17,6 +18,10 @@ public sealed partial class ProjectDialog
     /// <summary>The description the field starts with.</summary>
     [Parameter]
     public string? InitialDescription { get; set; }
+
+    /// <summary>The category the field starts with.</summary>
+    [Parameter]
+    public string? InitialCategory { get; set; }
 
     /// <summary>The text of the button that accepts, such as "Create" or "Save".</summary>
     [Parameter]
@@ -29,12 +34,14 @@ public sealed partial class ProjectDialog
 
     private string? Description { get; set; }
 
+    private string? Category { get; set; }
+
     /// <summary>Opens the dialog and waits for the user.</summary>
     /// <param name="dialogs">The dialog service.</param>
     /// <param name="title">The dialog title, such as "New project".</param>
     /// <param name="saveText">The text of the button that accepts.</param>
-    /// <param name="current">The project's current name and description, when renaming.</param>
-    /// <returns>The trimmed name and description, or <see langword="null"/> when the user cancelled.</returns>
+    /// <param name="current">The project's current values, when editing it.</param>
+    /// <returns>The trimmed values, blank ones as <see langword="null"/>, or <see langword="null"/> when the user cancelled.</returns>
     public static async Task<ProjectInputDto?> ShowAsync(IDialogService dialogs, string title, string saveText, ProjectInputDto? current = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
@@ -42,6 +49,7 @@ public sealed partial class ProjectDialog
         {
             { dialog => dialog.InitialName, current?.Name ?? string.Empty },
             { dialog => dialog.InitialDescription, current?.Description },
+            { dialog => dialog.InitialCategory, current?.Category },
             { dialog => dialog.SaveText, saveText },
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
@@ -50,15 +58,34 @@ public sealed partial class ProjectDialog
         return result is { Canceled: false, Data: ProjectInputDto input } ? input : null;
     }
 
+    /// <summary>Asks whether to delete a project with its workflows and files.</summary>
+    /// <param name="dialogs">The dialog service.</param>
+    /// <param name="name">The project's name.</param>
+    /// <returns><see langword="true"/> when the user chose Delete.</returns>
+    public static async Task<bool> ConfirmDeleteAsync(IDialogService dialogs, string name)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        var answer = await dialogs.ShowMessageBoxAsync(new MessageBoxOptions
+        {
+            Title = "Delete project",
+            Message = $"Delete \"{name}\" with its workflows and files? This can't be undone.",
+            YesText = "Delete",
+            CancelText = "Keep",
+        });
+        return answer == true;
+    }
+
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         Name = InitialName;
         Description = InitialDescription;
+        Category = InitialCategory;
     }
+
+    private static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private void Cancel() => Dialog.Cancel();
 
-    private void Submit() =>
-        Dialog.Close(DialogResult.Ok(new ProjectInputDto(Name.Trim(), string.IsNullOrWhiteSpace(Description) ? null : Description.Trim())));
+    private void Submit() => Dialog.Close(DialogResult.Ok(new ProjectInputDto(Name.Trim(), Optional(Description), Optional(Category))));
 }

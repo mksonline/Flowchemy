@@ -11,8 +11,8 @@ public sealed class UserPreferencesTests
     [InlineData("")]
     [InlineData("{ not json")]
     [InlineData("null")]
-    [InlineData("{\"theme\":\"dark\",\"projectView\":\"list\",\"projectPageSize\":7}")]
-    [InlineData("{\"theme\":3,\"projectView\":\"list\",\"projectPageSize\":12}")]
+    [InlineData("{\"theme\":\"dark\",\"projectView\":7}")]
+    [InlineData("{\"theme\":3,\"projectView\":\"list\"}")]
     public void Read_UnusableDocument_GivesTheDefaults(string? json)
     {
         Assert.Equal(PreferencesDto.Default, UserPreferences.Read(json));
@@ -22,7 +22,16 @@ public sealed class UserPreferencesTests
     public void Read_StoredDocument_GivesItsValues()
     {
         Assert.Equal(
-            new PreferencesDto(ThemeMode.Dark, ProjectView.List, 12),
+            new PreferencesDto(ThemeMode.Dark, ProjectView.List),
+            UserPreferences.Read("{\"theme\":\"dark\",\"projectView\":\"list\"}"));
+    }
+
+    [Fact]
+    public void Read_DocumentFromAnOlderVersion_IgnoresWhatItNoLongerKnows()
+    {
+        // Before Q12 the preferences also kept a page size; documents stored then may still have it.
+        Assert.Equal(
+            new PreferencesDto(ThemeMode.Dark, ProjectView.List),
             UserPreferences.Read("{\"theme\":\"dark\",\"projectView\":\"list\",\"projectPageSize\":12}"));
     }
 
