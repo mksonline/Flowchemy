@@ -1,14 +1,11 @@
-namespace Flowchemy.Web.Client.Variables;
+namespace Flowchemy.Core.Variables;
 
 /// <summary>
-/// The rule for variable names (R1.38, owner decision Q18): an ASCII letter or <c>_</c>, then ASCII letters, digits or
+/// The rule for variable names (R1.38, owner decision Q18), C# naming conventions as the owner chose them: an ASCII letter or <c>_</c>, then ASCII letters, digits or
 /// <c>_</c>, at most <see cref="MaxLength"/> characters. Names are unique in a workspace whatever their case, so
 /// <c>Audience</c> and <c>audience</c> are the same variable.
 /// </summary>
-/// <remarks>
-/// Shared by the browser and the server until the engine needs it in M7, when it moves to <c>Flowchemy.Core</c> with
-/// the owner's OK (DEC-041).
-/// </remarks>
+/// <remarks>C# keywords are allowed: the <c>$var:</c> sign already marks a name (DEC-041).</remarks>
 public static class VariableNames
 {
     /// <summary>The longest variable name.</summary>

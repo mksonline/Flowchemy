@@ -1,7 +1,7 @@
 using System.Net;
+using Flowchemy.Core.Variables;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Tests.TestDoubles;
-using Flowchemy.Web.Client.Variables;
 
 namespace Flowchemy.Web.Client.Tests.Api;
 

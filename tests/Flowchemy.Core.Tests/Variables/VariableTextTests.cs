@@ -1,6 +1,6 @@
-using Flowchemy.Web.Client.Variables;
+using Flowchemy.Core.Variables;
 
-namespace Flowchemy.Web.Client.Tests.Variables;
+namespace Flowchemy.Core.Tests.Variables;
 
 /// <summary>
 /// The <c>$var:</c> parser (owner decision Q18): references are told from plain text by the reserved sign, the name

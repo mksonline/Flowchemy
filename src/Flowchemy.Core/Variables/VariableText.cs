@@ -1,4 +1,4 @@
-namespace Flowchemy.Web.Client.Variables;
+namespace Flowchemy.Core.Variables;
 
 /// <summary>
 /// Finds variable references in text (owner decision Q18): <c>$var:</c> followed by a variable name, such as
@@ -8,8 +8,8 @@ namespace Flowchemy.Web.Client.Variables;
 /// never plain text.
 /// </summary>
 /// <remarks>
-/// Shared by the browser and the server until the engine fills references in (M7), when it moves to
-/// <c>Flowchemy.Core</c> with the owner's OK (DEC-041).
+/// One parser for the browser (the Variables page), the server (where a variable is used) and, from M7, the engine that
+/// fills references in, so the syntax can't drift (DEC-041).
 /// </remarks>
 public static class VariableText
 {

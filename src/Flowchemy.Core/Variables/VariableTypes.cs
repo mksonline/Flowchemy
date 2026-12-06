@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 
-namespace Flowchemy.Web.Client.Variables;
+namespace Flowchemy.Core.Variables;
 
 /// <summary>
 /// Infers a variable's type from its value (owner decision Q18): <c>true</c> or <c>false</c> (any case) is

@@ -1,8 +1,8 @@
 using System.Text.Json;
+using Flowchemy.Core.Variables;
 using Flowchemy.Infrastructure.Audit;
 using Flowchemy.Infrastructure.Data;
 using Flowchemy.Web.Client.Api;
-using Flowchemy.Web.Client.Variables;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 

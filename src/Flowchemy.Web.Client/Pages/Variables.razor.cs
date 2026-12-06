@@ -1,6 +1,6 @@
+using Flowchemy.Core.Variables;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Components;
-using Flowchemy.Web.Client.Variables;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 

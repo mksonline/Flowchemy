@@ -1,4 +1,4 @@
-using Flowchemy.Web.Client.Variables;
+using Flowchemy.Core.Variables;
 
 namespace Flowchemy.Web.Client.Api;
 

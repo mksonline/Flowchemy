@@ -418,7 +418,7 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
         input.Name,
         input.Kind,
         input.Kind == VariableKind.Static ? input.Value ?? string.Empty : null,
-        input.Kind == VariableKind.Static ? global::Flowchemy.Web.Client.Variables.VariableTypes.Infer(input.Value ?? string.Empty) : null,
+        input.Kind == VariableKind.Static ? global::Flowchemy.Core.Variables.VariableTypes.Infer(input.Value ?? string.Empty) : null,
         Now,
         Now);
 
