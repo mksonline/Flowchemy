@@ -17,10 +17,10 @@
                          AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" id="settings">
                     <MudText Typo="Typo.body2" Class="px-4 pt-2 pb-1" id="account">Signed in as @context.User.Identity?.Name</MudText>
                     <MudDivider />
-                    <form action="account/logout" method="post" class="px-2 py-1">
-                        <AntiforgeryToken />
-                        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Logout" FullWidth="true" id="sign-out">Sign out</MudButton>
-                    </form>
+                    <MudMenuItem Icon="@Icons.Material.Filled.Security" Href="settings/security" id="menu-security">Security</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Filled.Person" Href="settings/profile" id="menu-profile">Profile</MudMenuItem>
+                    <MudDivider />
+                    <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="SignOutAsync" id="sign-out">Sign out</MudMenuItem>
                 </MudMenu>
             </Authorized>
         </AuthorizeView>

@@ -30,7 +30,19 @@ public sealed class FlowchemyApiTests : IDisposable
         ["TestCredential"] = ((api, ct) => api.TestCredentialAsync(Id, ct), "POST", $"/api/v1/credentials/{Id}/test", new CredentialTestDto(true, "It works.", null)),
         ["GetLimits"] = ((api, ct) => api.GetLimitsAsync(ct), "GET", "/api/v1/limits", new LimitsDto(1024, [".md"])),
         ["SavePreferences"] = ((api, ct) => api.SavePreferencesAsync(new PreferencesChangeDto(Theme: ThemeMode.Dark), ct), "PUT", "/api/v1/preferences", PreferencesDto.Default),
+        ["GetAccount"] = ((api, ct) => api.GetAccountAsync(ct), "GET", "/api/v1/account", Account()),
+        ["SaveProfile"] = ((api, ct) => api.SaveProfileAsync(new ProfileInputDto("Ada", null, null), ct), "PUT", "/api/v1/account/profile", Account()),
+        ["SendEmailCode"] = ((api, ct) => api.SendEmailCodeAsync(new EmailCodeRequestDto("ada@flowchemy.test"), ct), "POST", "/api/v1/account/email/code", null),
+        ["ChangeEmail"] = ((api, ct) => api.ChangeEmailAsync(new EmailChangeDto("ada@flowchemy.test", "123456"), ct), "POST", "/api/v1/account/email", Account()),
+        ["SetEmail"] = ((api, ct) => api.SetEmailAsync(new EmailSetDto("ada@flowchemy.test", "p"), ct), "PUT", "/api/v1/account/email", Account()),
+        ["ChangeUserName"] = ((api, ct) => api.ChangeUserNameAsync(new UserNameChangeDto("ada", "p"), ct), "PUT", "/api/v1/account/username", Account()),
+        ["ChangePassword"] = ((api, ct) => api.ChangePasswordAsync(new PasswordChangeDto("p", "q"), ct), "PUT", "/api/v1/account/password", null),
+        ["SendPasswordCode"] = ((api, ct) => api.SendPasswordCodeAsync(ct), "POST", "/api/v1/account/password/code", null),
+        ["ResetPassword"] = ((api, ct) => api.ResetPasswordAsync(new PasswordResetDto("123456", "q"), ct), "POST", "/api/v1/account/password/reset", null),
+        ["SignOut"] = ((api, ct) => api.SignOutAsync(ct), "POST", "/api/v1/account/sign-out", null),
     };
+
+    private static AccountDto Account() => new("ada", true, "ada@flowchemy.test", true, null, null, null, true);
 
     private readonly RecordingHandler _handler = new();
     private readonly HttpClient _http;
@@ -71,6 +83,18 @@ public sealed class FlowchemyApiTests : IDisposable
         await CreateApi("token-1").CreateProjectAsync(new ProjectInputDto("Hello", "First"), Token);
 
         Assert.Equal("{\"name\":\"Hello\",\"description\":\"First\",\"category\":null}", Assert.Single(_handler.Requests).Body);
+    }
+
+    [Fact]
+    public async Task SaveProfile_SendsTheDateOfBirthAsADate()
+    {
+        _handler.Respond = _ => RecordingHandler.Json(Account());
+
+        await CreateApi("token-1").SaveProfileAsync(new ProfileInputDto("Ada", "+44 20 7946 0958", new DateOnly(1990, 12, 10)), Token);
+
+        using var body = System.Text.Json.JsonDocument.Parse(Assert.Single(_handler.Requests).Body!);
+        Assert.Equal("+44 20 7946 0958", body.RootElement.GetProperty("phoneNumber").GetString());
+        Assert.Equal("1990-12-10", body.RootElement.GetProperty("dateOfBirth").GetString());
     }
 
     [Fact]

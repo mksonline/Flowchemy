@@ -102,4 +102,61 @@ public interface IFlowchemyApi
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The preferences as stored after the change.</returns>
     Task<PreferencesDto> SavePreferencesAsync(PreferencesChangeDto change, CancellationToken cancellationToken);
+
+    /// <summary>Gets the signed-in user's account, for the Security and Profile pages (Q17).</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The account.</returns>
+    Task<AccountDto> GetAccountAsync(CancellationToken cancellationToken);
+
+    /// <summary>Saves the full name, phone and date of birth.</summary>
+    /// <param name="input">The profile.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The account after the change.</returns>
+    Task<AccountDto> SaveProfileAsync(ProfileInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Sends a 6-digit code to confirm the current email, or to move to another one (which needs the password).</summary>
+    /// <param name="input">The address and, to move, the current password.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when the code was sent.</returns>
+    Task SendEmailCodeAsync(EmailCodeRequestDto input, CancellationToken cancellationToken);
+
+    /// <summary>Confirms the current email, or moves to the new one, with the code sent to that address.</summary>
+    /// <param name="input">The address and the code.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The account after the change.</returns>
+    Task<AccountDto> ChangeEmailAsync(EmailChangeDto input, CancellationToken cancellationToken);
+
+    /// <summary>Moves to another email without a code, on a server that can't send email; it stays unconfirmed.</summary>
+    /// <param name="input">The new address and the current password.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The account after the change.</returns>
+    Task<AccountDto> SetEmailAsync(EmailSetDto input, CancellationToken cancellationToken);
+
+    /// <summary>Changes the username.</summary>
+    /// <param name="input">The new username and the current password.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The account after the change.</returns>
+    Task<AccountDto> ChangeUserNameAsync(UserNameChangeDto input, CancellationToken cancellationToken);
+
+    /// <summary>Changes the password, confirmed with the current one.</summary>
+    /// <param name="input">The current and new passwords.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when the password changed.</returns>
+    Task ChangePasswordAsync(PasswordChangeDto input, CancellationToken cancellationToken);
+
+    /// <summary>Sends a password code to the confirmed email.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when the code was sent.</returns>
+    Task SendPasswordCodeAsync(CancellationToken cancellationToken);
+
+    /// <summary>Changes the password with a code sent to the confirmed email.</summary>
+    /// <param name="input">The code and the new password.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when the password changed.</returns>
+    Task ResetPasswordAsync(PasswordResetDto input, CancellationToken cancellationToken);
+
+    /// <summary>Signs this session out.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when the session ended.</returns>
+    Task SignOutAsync(CancellationToken cancellationToken);
 }

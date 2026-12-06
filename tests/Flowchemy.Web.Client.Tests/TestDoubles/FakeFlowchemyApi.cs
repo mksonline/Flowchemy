@@ -15,6 +15,9 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     private readonly Dictionary<string, Exception> _failures = new(StringComparer.Ordinal);
     private int _lastId;
 
+    /// <summary>The signed-in account; changes update it as the server would.</summary>
+    public AccountDto Account { get; set; } = new("ada@flowchemy.test", false, "ada@flowchemy.test", false, null, null, null, true);
+
     /// <summary>The projects, in the order the server returns them.</summary>
     public List<ProjectDto> Projects { get; } = [];
 
@@ -251,6 +254,87 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
         Record($"SavePreferences {change.Theme}|{change.ProjectView}", cancellationToken);
         SavedPreferences.Add(change);
         return Task.FromResult(change.ApplyTo(PreferencesDto.Default));
+    }
+
+    /// <inheritdoc />
+    public Task<AccountDto> GetAccountAsync(CancellationToken cancellationToken)
+    {
+        Record("GetAccount", cancellationToken);
+        return Task.FromResult(Account);
+    }
+
+    /// <inheritdoc />
+    public Task<AccountDto> SaveProfileAsync(ProfileInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"SaveProfile {input.FullName}|{input.PhoneNumber}|{input.DateOfBirth:yyyy-MM-dd}", cancellationToken);
+        Account = Account with { FullName = input.FullName, PhoneNumber = input.PhoneNumber, DateOfBirth = input.DateOfBirth };
+        return Task.FromResult(Account);
+    }
+
+    /// <inheritdoc />
+    public Task SendEmailCodeAsync(EmailCodeRequestDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"SendEmailCode {input.Email}|{input.CurrentPassword}", cancellationToken);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<AccountDto> ChangeEmailAsync(EmailChangeDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"ChangeEmail {input.Email}|{input.Code}", cancellationToken);
+        Account = Account with { Email = input.Email, EmailConfirmed = true };
+        return Task.FromResult(Account);
+    }
+
+    /// <inheritdoc />
+    public Task<AccountDto> SetEmailAsync(EmailSetDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"SetEmail {input.Email}|{input.CurrentPassword}", cancellationToken);
+        Account = Account with { Email = input.Email, EmailConfirmed = false };
+        return Task.FromResult(Account);
+    }
+
+    /// <inheritdoc />
+    public Task<AccountDto> ChangeUserNameAsync(UserNameChangeDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"ChangeUserName {input.UserName}|{input.CurrentPassword}", cancellationToken);
+        Account = Account with { UserName = input.UserName, HasUserName = true };
+        return Task.FromResult(Account);
+    }
+
+    /// <inheritdoc />
+    public Task ChangePasswordAsync(PasswordChangeDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"ChangePassword {input.CurrentPassword}|{input.NewPassword}", cancellationToken);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task SendPasswordCodeAsync(CancellationToken cancellationToken)
+    {
+        Record("SendPasswordCode", cancellationToken);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task ResetPasswordAsync(PasswordResetDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"ResetPassword {input.Code}|{input.NewPassword}", cancellationToken);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task SignOutAsync(CancellationToken cancellationToken)
+    {
+        Record("SignOut", cancellationToken);
+        return Task.CompletedTask;
     }
 
     private static ApiException NotFound() => new("Not Found", 404);

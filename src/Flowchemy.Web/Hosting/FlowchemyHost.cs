@@ -3,7 +3,9 @@ using Flowchemy.Core.Catalog;
 using Flowchemy.Core.Services;
 using Flowchemy.Engine;
 using Flowchemy.Infrastructure;
+using Flowchemy.Infrastructure.Accounts;
 using Flowchemy.Infrastructure.Data;
+using Flowchemy.Infrastructure.Mail;
 using Flowchemy.Infrastructure.Network;
 using Flowchemy.Infrastructure.Storage;
 using Flowchemy.Infrastructure.Workspaces;
@@ -17,6 +19,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 
 namespace Flowchemy.Web.Hosting;
 
@@ -35,6 +38,22 @@ internal static class FlowchemyHost
         services.AddSingleton(limits);
         services.Configure<StorageOptions>(options => options.DataDirectory = dataDirectory);
         services.Configure<NetworkOptions>(configuration.GetSection("Flowchemy:Network"));
+
+        // Mail (Q17, DEC-036): an SMTP server from configuration; in Development without one, the mail folder in the
+        // data directory. A relative pickup folder is resolved against the data directory, like every other data path.
+        services.Configure<MailOptions>(configuration.GetSection("Flowchemy:Mail"));
+        var development = builder.Environment.IsDevelopment();
+        services.PostConfigure<MailOptions>(options =>
+        {
+            if (development && string.IsNullOrWhiteSpace(options.Host) && string.IsNullOrWhiteSpace(options.PickupDirectory))
+            {
+                options.PickupDirectory = Path.Join(dataDirectory, "mail");
+            }
+            else if (!string.IsNullOrWhiteSpace(options.PickupDirectory) && !Path.IsPathFullyQualified(options.PickupDirectory))
+            {
+                options.PickupDirectory = Path.GetFullPath(Path.Join(dataDirectory, options.PickupDirectory));
+            }
+        });
 
         // Domain: workspace-scoped infrastructure, widgets, engine and document parsers.
         services.AddHttpContextAccessor();
@@ -63,8 +82,14 @@ internal static class FlowchemyHost
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
                 options.Lockout.AllowedForNewUsers = true;
                 options.User.RequireUniqueEmail = true;
+
+                // Codes for resets and email changes come from the code store, not Identity's time-based codes (DEC-037).
+                options.Tokens.PasswordResetTokenProvider = EmailCodeTokenProvider.ProviderName;
+                options.Tokens.ChangeEmailTokenProvider = EmailCodeTokenProvider.ProviderName;
+                options.Tokens.EmailConfirmationTokenProvider = EmailCodeTokenProvider.ProviderName;
             })
             .AddEntityFrameworkStores<FlowchemyDbContext>()
+            .AddTokenProvider<EmailCodeTokenProvider>(EmailCodeTokenProvider.ProviderName)
             .AddSignInManager()
             .AddClaimsPrincipalFactory<WorkspaceClaimsPrincipalFactory>();
         services.AddAuthentication(options =>
@@ -73,6 +98,9 @@ internal static class FlowchemyHost
                 options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
             })
             .AddIdentityCookies();
+
+        // A password change or reset signs other sessions out within a minute, not Identity's default 30 (DEC-037).
+        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
         // Cookies are Secure in every environment: Flowchemy only serves HTTPS (owner decision Q9, DEC-027).
         services.ConfigureApplicationCookie(options =>
         {
@@ -115,6 +143,9 @@ internal static class FlowchemyHost
         services.AddSingleton<SetupState>();
         services.AddScoped<SetupService>();
         services.AddScoped<UserPreferences>();
+        services.AddScoped<AccountService>();
+        services.AddSingleton<AccountMailQueue>();
+        services.AddHostedService<AccountMailWorker>();
         return builder;
     }
 
@@ -127,6 +158,12 @@ internal static class FlowchemyHost
     /// <returns>The application, for chaining.</returns>
     public static WebApplication UseFlowchemy(this WebApplication app)
     {
+        // A pickup folder outside Development sends nothing and keeps live codes on disk, so the log says so.
+        if (!app.Environment.IsDevelopment() && app.Services.GetRequiredService<IOptions<MailOptions>>().Value.PickupDirectory is { Length: > 0 } folder)
+        {
+            app.Logger.LogWarning("Mail is written to {Folder}, not sent; set Flowchemy:Mail:Host to send it", folder);
+        }
+
         if (app.Environment.IsDevelopment())
         {
             app.UseWebAssemblyDebugging();

@@ -26,4 +26,28 @@ public static class AuditEventTypes
 
     /// <summary>A project was deleted.</summary>
     public const string ProjectDeleted = "project.deleted";
+
+    /// <summary>A 6-digit account code was sent; the subject is its purpose, never the code (DEC-037).</summary>
+    public const string AccountCodeSent = "account.code-sent";
+
+    /// <summary>Someone asked for a password reset code on the sign-in page; the subject is the matched user name.</summary>
+    public const string PasswordResetRequested = "account.reset-requested";
+
+    /// <summary>A password was reset with a code.</summary>
+    public const string PasswordReset = "account.password-reset";
+
+    /// <summary>A signed-in user changed their password with the current one.</summary>
+    public const string PasswordChanged = "account.password-changed";
+
+    /// <summary>A user changed their user name; the subject is the new name.</summary>
+    public const string UserNameChanged = "account.username-changed";
+
+    /// <summary>A user confirmed their email with a code.</summary>
+    public const string EmailConfirmed = "account.email-confirmed";
+
+    /// <summary>A user moved their account to another email.</summary>
+    public const string EmailChanged = "account.email-changed";
+
+    /// <summary>A user saved their profile; the values are personal data and stay out of the audit log (DEC-038).</summary>
+    public const string ProfileUpdated = "account.profile-updated";
 }

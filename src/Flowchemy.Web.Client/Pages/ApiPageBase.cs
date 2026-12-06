@@ -25,6 +25,12 @@ public abstract class ApiPageBase : ComponentBase, IDisposable
     /// <summary>The message of the last failed call, or <see langword="null"/> after a call that worked.</summary>
     protected string? Error { get; set; }
 
+    /// <summary>
+    /// The problems per field of the last form sent with <see cref="RunFormAsync"/>, keyed by the field's JSON name
+    /// (such as <c>name</c>); empty when there are none.
+    /// </summary>
+    protected IReadOnlyDictionary<string, string[]> Problems { get; set; } = new Dictionary<string, string[]>();
+
     /// <summary>Whether a call is running; pages disable their buttons meanwhile so nothing is sent twice.</summary>
     protected bool Busy { get; private set; }
 
@@ -92,6 +98,50 @@ public abstract class ApiPageBase : ComponentBase, IDisposable
             Busy = false;
         }
     }
+
+    /// <summary>
+    /// Sends a form like <see cref="RunAsync"/>, but when the server names the fields with problems, shows those the
+    /// form shows as <see cref="Problems"/> on their fields; problems for any other field go to <see cref="Error"/>,
+    /// so none is lost.
+    /// </summary>
+    /// <param name="action">The calls to run.</param>
+    /// <param name="fields">The JSON names of the fields the form shows now.</param>
+    /// <returns>A task that completes when the calls are done or failed.</returns>
+    protected Task RunFormAsync(Func<Task> action, params IReadOnlyCollection<string> fields)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(fields);
+        return RunAsync(async () =>
+        {
+            ClearProblems();
+            try
+            {
+                await action();
+            }
+            catch (ApiException exception) when (exception.Errors.Count > 0)
+            {
+                Problems = exception.Errors.Where(problem => fields.Contains(problem.Key)).ToDictionary();
+                var elsewhere = exception.Errors.Where(problem => !fields.Contains(problem.Key)).SelectMany(problem => problem.Value).ToList();
+                if (elsewhere.Count > 0)
+                {
+                    Error = string.Join(" ", elsewhere);
+                }
+            }
+        });
+    }
+
+    /// <summary>Whether a field has a problem.</summary>
+    /// <param name="field">The field's JSON name.</param>
+    /// <returns><see langword="true"/> when <see cref="Problems"/> has the field.</returns>
+    protected bool HasProblem(string field) => Problems.ContainsKey(field);
+
+    /// <summary>A field's problems as one text, for its error message.</summary>
+    /// <param name="field">The field's JSON name.</param>
+    /// <returns>The text, or <see langword="null"/>.</returns>
+    protected string? ProblemText(string field) => Problems.TryGetValue(field, out var messages) ? string.Join(" ", messages) : null;
+
+    /// <summary>Clears the problems, for a new start of a form.</summary>
+    protected void ClearProblems() => Problems = new Dictionary<string, string[]>();
 
     /// <summary>The message to show for a failed call. Pages override it to explain statuses they know better.</summary>
     /// <param name="exception">The failure.</param>

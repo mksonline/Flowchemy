@@ -41,6 +41,9 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
     /// <summary>The audit log.</summary>
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
+    /// <summary>The accounts' current 6-digit codes (DEC-037); they belong to accounts, not workspaces.</summary>
+    public DbSet<Accounts.AccountCode> AccountCodes => Set<Accounts.AccountCode>();
+
     /// <summary>The workspace queries are scoped to; <see langword="null"/> matches no workspace-owned row.</summary>
     public Guid? CurrentWorkspaceId => _workspace.WorkspaceId;
 
@@ -71,6 +74,17 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
         {
             user.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             user.Property(row => row.Preferences).HasMaxLength(FlowchemyUser.MaxPreferencesLength);
+            user.Property(row => row.FullName).HasMaxLength(FlowchemyUser.MaxFullNameLength);
+
+            // Identity checks that emails are unique; the database makes sure, so a sign-in by email finds one account.
+            user.HasIndex(row => row.NormalizedEmail).HasDatabaseName("EmailIndex").IsUnique();
+        });
+
+        builder.Entity<Accounts.AccountCode>(code =>
+        {
+            code.Property(row => row.Purpose).HasMaxLength(Accounts.AccountCode.MaxPurposeLength);
+            code.HasIndex(row => new { row.UserId, row.Purpose }).IsUnique();
+            code.HasOne<FlowchemyUser>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Project>(project =>

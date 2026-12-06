@@ -14,7 +14,6 @@ public sealed partial class Credentials
 
     private CredentialForm? Form { get; set; }
 
-    private IReadOnlyDictionary<string, string[]> Problems { get; set; } = new Dictionary<string, string[]>();
 
     private Dictionary<Guid, CredentialTestDto> TestResults { get; } = [];
 
@@ -46,13 +45,9 @@ public sealed partial class Credentials
         return string.Join(" · ", parts);
     }
 
-    private bool HasProblem(string field) => Problems.ContainsKey(field);
-
-    private string? ProblemText(string field) => Problems.TryGetValue(field, out var messages) ? string.Join(" ", messages) : null;
-
     private void StartNew(CredentialKindDto kind)
     {
-        Problems = new Dictionary<string, string[]>();
+        ClearProblems();
         Form = new CredentialForm(null, kind, string.Empty, false);
         foreach (var field in kind.Fields.Where(field => field.DefaultValue is not null))
         {
@@ -68,7 +63,7 @@ public sealed partial class Credentials
             return;
         }
 
-        Problems = new Dictionary<string, string[]>();
+        ClearProblems();
         Form = new CredentialForm(credential.Id, kind, credential.Name, credential.HasSecret);
         foreach (var (field, value) in credential.Settings)
         {
@@ -79,10 +74,10 @@ public sealed partial class Credentials
     private void Cancel()
     {
         Form = null;
-        Problems = new Dictionary<string, string[]>();
+        ClearProblems();
     }
 
-    private Task SaveAsync() => RunAsync(async () =>
+    private Task SaveAsync() => RunFormAsync(async () =>
     {
         var form = Form!;
         var settings = form.Kind.Fields.Where(field => !field.Secret).ToDictionary(field => field.Id, field => form.Values.GetValueOrDefault(field.Id));
@@ -92,21 +87,12 @@ public sealed partial class Credentials
             .Where(field => field.Secret && !string.IsNullOrEmpty(form.Values.GetValueOrDefault(field.Id)))
             .ToDictionary(field => field.Id, field => form.Values.GetValueOrDefault(field.Id));
         var input = new CredentialInputDto(form.Name, form.Kind.Id, settings, secrets);
-        try
-        {
-            _ = form.Id is { } id
-                ? await Api.UpdateCredentialAsync(id, input, PageToken)
-                : await Api.CreateCredentialAsync(input, PageToken);
-        }
-        catch (ApiException exception) when (exception.Errors.Count > 0)
-        {
-            Problems = exception.Errors;
-            return;
-        }
-
+        _ = form.Id is { } id
+            ? await Api.UpdateCredentialAsync(id, input, PageToken)
+            : await Api.CreateCredentialAsync(input, PageToken);
         Cancel();
         Items = await Api.GetCredentialsAsync(PageToken);
-    });
+    }, ["name", .. Form!.Kind.Fields.Select(field => field.Id)]);
 
     private Task TestAsync(Guid id) => RunAsync(async () => TestResults[id] = await Api.TestCredentialAsync(id, PageToken));
 

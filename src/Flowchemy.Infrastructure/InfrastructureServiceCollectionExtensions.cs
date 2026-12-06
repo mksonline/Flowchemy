@@ -1,7 +1,11 @@
 using Flowchemy.Core.Services;
 using Flowchemy.Infrastructure.Audit;
 using Flowchemy.Infrastructure.Credentials;
+using System.Net;
+using System.Net.Mail;
+using Flowchemy.Infrastructure.Accounts;
 using Flowchemy.Infrastructure.Data;
+using Flowchemy.Infrastructure.Mail;
 using Flowchemy.Infrastructure.Network;
 using Flowchemy.Infrastructure.Storage;
 using Flowchemy.Infrastructure.Workspaces;
@@ -18,9 +22,11 @@ public static class InfrastructureServiceCollectionExtensions
     /// <summary>
     /// Adds the database (SQLite in the data directory), the credential vault, kinds and service, the chat client
     /// provider (as <see cref="IChatClientProvider"/>), the workspace file store (as <see cref="IFileStore"/>), the
-    /// outbound request guard with its guarded <see cref="HttpClient"/>, and the audit log.
-    /// The host configures <see cref="StorageOptions"/> and <see cref="NetworkOptions"/>, registers Data Protection
-    /// (for the vault) and replaces the default <see cref="IWorkspaceContext"/>, which has no workspace.
+    /// outbound request guard with its guarded <see cref="HttpClient"/>, the audit log, the mail sender
+    /// (<see cref="IMailSender"/>) and the account code store (<see cref="AccountCodeStore"/>, which the host plugs into
+    /// Identity through <see cref="EmailCodeTokenProvider"/>). The host configures <see cref="StorageOptions"/>, <see cref="NetworkOptions"/> and
+    /// <see cref="MailOptions"/>, registers Data Protection (for the vault) and replaces the default
+    /// <see cref="IWorkspaceContext"/>, which has no workspace.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <returns>The service collection, for chaining.</returns>
@@ -45,6 +51,15 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<WorkspaceFileStore>();
         services.TryAddScoped<IFileStore>(provider => provider.GetRequiredService<WorkspaceFileStore>());
         services.TryAddScoped<AuditLog>();
+        services.AddOptions<MailOptions>()
+            .Validate(options => MailAddress.TryCreate(options.From, out _), "Flowchemy:Mail:From must be an email address, such as Flowchemy <no-reply@example.com>.")
+            .Validate(options => options.Port is > 0 and <= 65535, "Flowchemy:Mail:Port must be between 1 and 65535.")
+            .Validate(
+                options => string.IsNullOrEmpty(options.UserName) || options.EnableSsl || IsLoopback(options.Host),
+                "Flowchemy:Mail:EnableSsl must stay true when a user name is set, so the password never crosses the network unencrypted.")
+            .ValidateOnStart();
+        services.TryAddSingleton<IMailSender, SmtpMailSender>();
+        services.TryAddScoped<AccountCodeStore>();
 
         services.TryAddSingleton<IHostResolver, SystemHostResolver>();
         services.TryAddSingleton<OutboundRequestGuard>();
@@ -52,6 +67,10 @@ public static class InfrastructureServiceCollectionExtensions
             .ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<OutboundRequestGuard>().CreateHandler());
         return services;
     }
+
+    // A mail server on this machine may take a password without TLS: it never crosses the network.
+    private static bool IsLoopback(string? host) =>
+        string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address));
 
     /// <summary>Creates the data directory and brings the database up to date. Call it once at startup.</summary>
     /// <param name="services">The application's root service provider.</param>

@@ -19,7 +19,7 @@ internal sealed class SetupService(
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     /// <summary>Creates the admin unless an account exists already.</summary>
-    /// <param name="email">The admin's email, also the sign-in name.</param>
+    /// <param name="email">The admin's email, also the sign-in name until they choose a user name (Q17).</param>
     /// <param name="password">The password; the Identity rules apply (12 characters or more).</param>
     /// <param name="ipAddress">The client address, for the audit log.</param>
     /// <param name="cancellationToken">Cancels the setup.</param>
@@ -37,7 +37,8 @@ internal sealed class SetupService(
             var now = timeProvider.GetUtcNow().UtcDateTime;
             var workspace = new Workspace { Id = Guid.NewGuid(), Name = "My workspace", CreatedAt = now };
             db.Workspaces.Add(workspace);
-            var user = new FlowchemyUser { UserName = email, Email = email, EmailConfirmed = true, WorkspaceId = workspace.Id };
+            // Unconfirmed: nothing proves the address until a code reaches it from Profile (DEC-037).
+            var user = new FlowchemyUser { UserName = email, Email = email, EmailConfirmed = false, WorkspaceId = workspace.Id };
             var result = await users.CreateAsync(user, password).ConfigureAwait(false);
             if (!result.Succeeded)
             {

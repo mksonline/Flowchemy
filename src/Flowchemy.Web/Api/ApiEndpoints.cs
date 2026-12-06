@@ -27,6 +27,7 @@ internal static class ApiEndpoints
         api.MapCredentialEndpoints();
         api.MapLimitsEndpoints();
         api.MapPreferencesEndpoints();
+        api.MapAccountApiEndpoints();
     }
 
     /// <summary>Maps sign-out: a form post with its antiforgery token.</summary>

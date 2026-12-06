@@ -26,16 +26,55 @@ public sealed class MainLayoutTests : ClientTestContext
     }
 
     [Fact]
-    public void SettingsMenu_Opened_ShowsTheUserAndASignOutFormWithItsToken()
+    public void SettingsMenu_Opened_ShowsTheUserThenSecurityProfileAndSignOut()
     {
         var cut = RenderLayout();
 
         cut.Find("button[aria-label=Settings]").Click();
 
         Assert.Equal($"Signed in as {UserName}", cut.Find("#account").TextContent);
-        var form = cut.Find("form");
-        Assert.Equal(("account/logout", "post"), (form.GetAttribute("action"), form.GetAttribute("method")));
-        Assert.Equal(AntiforgeryToken, form.QuerySelector($"input[name={FakeAntiforgery.FormFieldName}]")?.GetAttribute("value"));
+        Assert.Equal(["Security", "Profile", "Sign out"], cut.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
+        Assert.Equal("settings/security", cut.Find("#menu-security").GetAttribute("href"));
+        Assert.Equal("settings/profile", cut.Find("#menu-profile").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void SignOut_Chosen_EndsTheSessionAndLoadsTheSignInPage()
+    {
+        var cut = RenderLayout();
+        cut.Find("button[aria-label=Settings]").Click();
+
+        cut.Find("#sign-out").Click();
+
+        cut.WaitForAssertion(() => Assert.EndsWith("account/login", Navigation.Uri, StringComparison.Ordinal));
+        Assert.Contains("SignOut", Api.Calls);
+        Assert.True(Navigation.History.First().Options.ForceLoad);
+    }
+
+    [Fact]
+    public void SignOut_SessionAlreadyOver_LoadsTheSignInPage()
+    {
+        Api.FailWith(nameof(IFlowchemyApi.SignOutAsync), new ApiException("Unauthorized", ApiException.Unauthorized));
+        var cut = RenderLayout();
+        cut.Find("button[aria-label=Settings]").Click();
+
+        cut.Find("#sign-out").Click();
+
+        cut.WaitForAssertion(() => Assert.EndsWith("account/login", Navigation.Uri, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SignOut_ServerUnreachable_SaysYouAreStillSignedIn()
+    {
+        Api.FailWith(nameof(IFlowchemyApi.SignOutAsync), new ApiException("Flowchemy can't reach the server.", ApiException.Unreachable));
+        var cut = RenderLayout();
+        cut.Find("button[aria-label=Settings]").Click();
+
+        cut.Find("#sign-out").Click();
+
+        var snackbar = Assert.Single(Services.GetRequiredService<ISnackbar>().ShownSnackbars);
+        Assert.Equal("You're still signed in: Flowchemy can't reach the server.", snackbar.Message);
+        Assert.Empty(Navigation.History);
     }
 
     [Fact]

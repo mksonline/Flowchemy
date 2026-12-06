@@ -79,3 +79,29 @@ html, body {
 .account-card a {
     color: #5B3FD1;
 }
+
+.account-card button.secondary {
+    margin-top: 0.75rem;
+    background: transparent;
+    color: #5B3FD1;
+    border: 1px solid #5B3FD1;
+}
+
+.account-card .status {
+    padding: 0.6rem 0.75rem;
+    border-radius: 4px;
+    background: #E8F5E9;
+    color: #1B5E20;
+    font-size: 0.875rem;
+}
+
+.account-card .hint {
+    margin: 0.25rem 0 0;
+    color: #6B6F85;
+    font-size: 0.8125rem;
+}
+
+.account-card .links {
+    margin: 1rem 0 0;
+    font-size: 0.875rem;
+}

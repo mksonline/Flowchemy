@@ -46,7 +46,7 @@ public sealed class SignInTests : IAsyncLifetime
 
         var response = await FlowchemyAppFactory.PostFormAsync(client, page, "login", new()
         {
-            ["Input.Email"] = "ada@flowchemy.test",
+            ["Input.Identifier"] = "ada@flowchemy.test",
             ["Input.Password"] = Password,
         });
 
@@ -66,13 +66,23 @@ public sealed class SignInTests : IAsyncLifetime
         var unknownUser = await SignInAsync(_factory.CreateClient(), "nobody@flowchemy.test", Password);
 
         Assert.Equal(HttpStatusCode.OK, wrongPassword.StatusCode);
-        Assert.Contains("Wrong email or password.", await wrongPassword.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
-        Assert.Contains("Wrong email or password.", await unknownUser.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Contains("Wrong email, username or password.", await wrongPassword.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Contains("Wrong email, username or password.", await unknownUser.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.True(await AuditedAsync(AuditEventTypes.SignInFailed));
     }
 
+    [Fact]
+    public async Task SignIn_WrongPassword_TheTypedPasswordDoesntComeBackInThePage()
+    {
+        await _factory.AddUserAsync("ada@flowchemy.test", Password);
+
+        var response = await SignInAsync(_factory.CreateClient(), "ada@flowchemy.test", "not the password");
+
+        Assert.DoesNotContain("not the password", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
     [Theory]
-    [InlineData(257, 1, "The email is too long.")]
+    [InlineData(257, 1, "The email or username is too long.")]
     [InlineData(1, 257, "The password is too long.")]
     public async Task SignIn_OversizedInput_IsRefusedBeforeSignInOrAudit(int emailExtra, int passwordLength, string message)
     {
@@ -189,7 +199,7 @@ public sealed class SignInTests : IAsyncLifetime
     }
 
     private static Task<HttpResponseMessage> SignInAsync(HttpClient client, string email, string password) =>
-        FlowchemyAppFactory.PostFormAsync(client, "/account/login", "login", new() { ["Input.Email"] = email, ["Input.Password"] = password });
+        FlowchemyAppFactory.PostFormAsync(client, "/account/login", "login", new() { ["Input.Identifier"] = email, ["Input.Password"] = password });
 
     private async Task<bool> AuditedAsync(string type)
     {

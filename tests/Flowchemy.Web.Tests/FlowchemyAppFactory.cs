@@ -3,9 +3,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Flowchemy.Infrastructure.Data;
+using Flowchemy.Infrastructure.Mail;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -47,33 +49,53 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
     /// <summary>Every message the server logged.</summary>
     public ConcurrentQueue<string> Logs { get; } = new();
 
+    /// <summary>The mail the server sent, recorded instead of sent; on by default.</summary>
+    public RecordingMailSender Mail { get; } = new();
+
+    /// <summary>The server's clock, when a test needs to move time; the system clock otherwise.</summary>
+    public TimeProvider? Time { get; init; }
+
     /// <summary>Creates an account in a workspace of its own, as an administrator would.</summary>
-    /// <param name="email">The sign-in email.</param>
+    /// <param name="email">The email.</param>
     /// <param name="password">The password.</param>
+    /// <param name="userName">The username; by default the email, as accounts from before usernames have.</param>
+    /// <param name="emailConfirmed">Whether a code confirmed the email; setup leaves it unconfirmed.</param>
     /// <returns>The account.</returns>
-    public async Task<FlowchemyUser> AddUserAsync(string email, string password)
+    public async Task<FlowchemyUser> AddUserAsync(string email, string password, string? userName = null, bool emailConfirmed = false)
     {
         await using var scope = Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
         var workspace = new Workspace { Id = Guid.NewGuid(), Name = email, CreatedAt = DateTime.UnixEpoch };
         db.Workspaces.Add(workspace);
         await db.SaveChangesAsync();
-        var user = new FlowchemyUser { UserName = email, Email = email, EmailConfirmed = true, WorkspaceId = workspace.Id };
+        var user = new FlowchemyUser { UserName = userName ?? email, Email = email, EmailConfirmed = emailConfirmed, WorkspaceId = workspace.Id };
         var result = await scope.ServiceProvider.GetRequiredService<UserManager<FlowchemyUser>>().CreateAsync(user, password);
         Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Description)));
         return user;
     }
 
     /// <summary>Creates an account and returns a client signed in as it, with the API antiforgery header set.</summary>
-    /// <param name="email">The sign-in email.</param>
+    /// <param name="email">The email.</param>
+    /// <param name="userName">The username; by default the email.</param>
+    /// <param name="emailConfirmed">Whether the email is confirmed.</param>
     /// <returns>The signed-in client.</returns>
-    public async Task<HttpClient> SignedInClientAsync(string email)
+    public async Task<HttpClient> SignedInClientAsync(string email, string? userName = null, bool emailConfirmed = false)
     {
         const string password = "correct horse battery";
-        await AddUserAsync(email, password);
+        await AddUserAsync(email, password, userName, emailConfirmed);
+        return await SignInAsync(email, password);
+    }
+
+    /// <summary>Signs in through the sign-in page and returns the client, with the API antiforgery header set.</summary>
+    /// <param name="identifier">The email or username.</param>
+    /// <param name="password">The password.</param>
+    /// <returns>The signed-in client.</returns>
+    public async Task<HttpClient> SignInAsync(string identifier, string password)
+    {
         var client = CreateClient();
-        var response = await PostFormAsync(client, "/account/login", "login", new() { ["Input.Email"] = email, ["Input.Password"] = password });
+        var response = await PostFormAsync(client, "/account/login", "login", new() { ["Input.Identifier"] = identifier, ["Input.Password"] = password });
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.NotEqual("/account/lockout", response.Headers.Location?.OriginalString);
         client.DefaultRequestHeaders.Add(AntiforgeryHeader, await AntiforgeryTokenAsync(client));
         return client;
     }
@@ -126,6 +148,14 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Flowchemy:Limits:SensitiveRequestsPerMinute", SensitiveRequestsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Flowchemy:Limits:UploadBytes", UploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(new CapturingLoggerProvider(Logs)));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IMailSender>(Mail);
+            if (Time is { } time)
+            {
+                services.AddSingleton(time);
+            }
+        });
     }
 
     /// <inheritdoc />

@@ -93,6 +93,52 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
     public Task<PreferencesDto> SavePreferencesAsync(PreferencesChangeDto change, CancellationToken cancellationToken) =>
         SendAsync<PreferencesDto>(HttpMethod.Put, "preferences", JsonContent.Create(change, options: JsonSerializerOptions.Web), cancellationToken);
 
+    /// <inheritdoc />
+    public Task<AccountDto> GetAccountAsync(CancellationToken cancellationToken) =>
+        SendAsync<AccountDto>(HttpMethod.Get, "account", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AccountDto> SaveProfileAsync(ProfileInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<AccountDto>(HttpMethod.Put, "account/profile", Json(input), cancellationToken);
+
+    /// <inheritdoc />
+    public Task SendEmailCodeAsync(EmailCodeRequestDto input, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, "account/email/code", Json(input), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AccountDto> ChangeEmailAsync(EmailChangeDto input, CancellationToken cancellationToken) =>
+        SendAsync<AccountDto>(HttpMethod.Post, "account/email", Json(input), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AccountDto> SetEmailAsync(EmailSetDto input, CancellationToken cancellationToken) =>
+        SendAsync<AccountDto>(HttpMethod.Put, "account/email", Json(input), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AccountDto> ChangeUserNameAsync(UserNameChangeDto input, CancellationToken cancellationToken) =>
+        SendAsync<AccountDto>(HttpMethod.Put, "account/username", Json(input), cancellationToken);
+
+    /// <inheritdoc />
+    public Task ChangePasswordAsync(PasswordChangeDto input, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Put, "account/password", Json(input), cancellationToken);
+
+    /// <inheritdoc />
+    public Task SendPasswordCodeAsync(CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, "account/password/code", cancellationToken);
+
+    /// <inheritdoc />
+    public Task ResetPasswordAsync(PasswordResetDto input, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, "account/password/reset", Json(input), cancellationToken);
+
+    /// <inheritdoc />
+    public Task SignOutAsync(CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, "account/sign-out", cancellationToken);
+
+    private static JsonContent Json<T>(T value) => JsonContent.Create(value, options: JsonSerializerOptions.Web);
+
+    // A write whose answer has no body, such as 204 No Content.
+    private async Task SendAsync(HttpMethod method, string path, HttpContent content, CancellationToken cancellationToken) =>
+        (await SendCoreAsync(method, path, content, cancellationToken).ConfigureAwait(false)).Dispose();
+
     // A call whose answer has a JSON body.
     private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken)
     {

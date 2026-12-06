@@ -12,6 +12,9 @@ public static class RateLimits
     /// <summary>Credential Test button.</summary>
     public const string CredentialTest = "credential-test";
 
+    /// <summary>The account API's password and code checks and code sends (R1.43, R1.44).</summary>
+    public const string Account = "account";
+
     /// <summary>Project imports (Iteration 1 · M5).</summary>
     public const string Import = "import";
 
@@ -19,5 +22,5 @@ public static class RateLimits
     public const string Runs = "runs";
 
     /// <summary>Every policy.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignIn, Setup, CredentialTest, Import, Runs];
+    public static IReadOnlyList<string> All { get; } = [SignIn, Setup, CredentialTest, Account, Import, Runs];
 }

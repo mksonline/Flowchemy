@@ -40,7 +40,7 @@ public sealed class HttpsTests
         var page = await client.GetAsync(new Uri("/account/login", UriKind.Relative), TestContext.Current.CancellationToken);
 
         var response = await FlowchemyAppFactory.PostFormAsync(
-            client, "/account/login", "login", new() { ["Input.Email"] = "ada@flowchemy.test", ["Input.Password"] = Password });
+            client, "/account/login", "login", new() { ["Input.Identifier"] = "ada@flowchemy.test", ["Input.Password"] = Password });
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var antiforgery = Assert.Single(page.Headers.GetValues("Set-Cookie"), value => value.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal));

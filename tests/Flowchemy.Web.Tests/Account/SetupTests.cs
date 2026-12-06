@@ -87,6 +87,9 @@ public sealed class SetupTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
         var user = await db.Users.SingleAsync(TestContext.Current.CancellationToken);
         Assert.Equal(Email, user.Email);
+
+        // Nothing has proven the address yet; codes go to it only once the admin confirms it from Profile (DEC-037).
+        Assert.False(user.EmailConfirmed);
         Assert.True(await db.Workspaces.AnyAsync(workspace => workspace.Id == user.WorkspaceId, TestContext.Current.CancellationToken));
         Assert.True(await db.Credentials.IgnoreQueryFilters().AnyAsync(row => row.WorkspaceId == user.WorkspaceId && row.Kind == "echo", TestContext.Current.CancellationToken));
         Assert.True(await db.AuditEvents.AnyAsync(row => row.Type == AuditEventTypes.SetupCompleted, TestContext.Current.CancellationToken));
