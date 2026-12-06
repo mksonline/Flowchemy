@@ -3,6 +3,7 @@ name: architecture-reviewer
 description: Read-only reviewer of Flowchemy changes against the owner's principles, the architecture and the widget guide. Finds duplication to consolidate, Core contract risks and missing tests or docs. Used by /audit, the revisit step of /iteration-run, and /iteration-close.
 tools: Read, Grep, Glob, Bash
 model: sonnet
+effort: medium
 color: blue
 maxTurns: 40
 ---

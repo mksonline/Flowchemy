@@ -3,6 +3,7 @@ name: security-reviewer
 description: Read-only security and licence reviewer for Flowchemy changes covering auth, workspace isolation, input handling, secrets, XSS/CSRF/SSRF, file handling, LLM risks, dependencies and licences. Used by /audit and /iteration-close, and after changes to endpoints, auth, credentials, file handling or packages.
 tools: Read, Grep, Glob, Bash
 model: inherit
+effort: high
 color: red
 maxTurns: 40
 ---

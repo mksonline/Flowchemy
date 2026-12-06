@@ -70,4 +70,17 @@ Keep this section true: when a command changes, update it in the same change.
 - Summarize logs instead of pasting them; don't re-read files you just wrote.
 - Do repeatable work once per milestone, not once per step: the full check, reviewer subagents, the browser demo, living-doc updates and the progress-log line. Screenshots only when the owner asks.
 - Use the installed plugin skills where they fit: see `docs/CONVENTIONS.md` § Plugin skills.
+
+## Effort and multi-agent work (DEC-040)
+- Ultracode is off for this project, even in a session where it is on. Work alone with targeted tool calls. Run multi-agent workflows only for milestone-end reviews (`/audit`, `/iteration-close`, the revisit review) or when the owner asks. Keep them under 5 agents, with one skeptic per finding, or two for a security finding.
+- Match the effort to the task when you start a session or subagent, or set `effort` on a workflow agent:
+
+| Effort | Tasks |
+|---|---|
+| low | git, doc edits, renames, running the check, mechanical refactors |
+| medium | milestone coding, test passes, UI pages, the architecture review (its agent default) |
+| high | design and planning, Core contracts, debugging that a first fix didn't solve, the security review (its agent default) |
+| xhigh or max | only when the owner asks |
+
+- The owner sets each session's own effort in the app. At hand-off, suggest the effort for the next milestone.
 - One milestone per session. Before stopping, update the iteration doc's progress log so a fresh session (`/clear`) can resume from it.

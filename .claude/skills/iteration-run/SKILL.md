@@ -40,4 +40,5 @@ Iteration number N (default: the iteration marked In progress, else the latest P
 ## 4. Hand-off
 - If the session lists it, check the work with Superpowers' verification-before-completion skill.
 - Append one line to the progress log: date · milestone · what changed · demo result · next step. Tick the milestone.
+- Suggest the effort for the next milestone (`CLAUDE.md` § Effort and multi-agent work).
 - Tell the owner what to demo and how, anything that needs their decision, and the next command: `/clear` then `/iteration-run N M<next>`, or after the last milestone `/audit` then `/iteration-close N`.
