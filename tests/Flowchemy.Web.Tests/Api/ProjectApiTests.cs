@@ -161,7 +161,7 @@ public sealed class ProjectApiTests : IAsyncLifetime
         var found = (await _client.GetFromJsonAsync<ProjectPageDto>("api/v1/projects?search=%20REPORT%20", ct))!;
 
         Assert.Equal(["Final report", "Summary", "Report draft"], all.Items.Select(project => project.Name));
-        Assert.Equal((3, 1, ProjectEndpoints.DefaultPageSize), (all.Total, all.Page, all.PageSize));
+        Assert.Equal((3, 1, ListPaging.DefaultPageSize), (all.Total, all.Page, all.PageSize));
         Assert.Equal([final, draft], found.Items.Select(project => project.Id));
         Assert.Equal(2, found.Total);
     }

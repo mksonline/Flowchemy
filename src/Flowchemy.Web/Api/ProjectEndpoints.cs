@@ -35,12 +35,6 @@ internal static class ProjectEndpoints
         api.MapDelete("/projects/{id:guid}", DeleteAsync);
     }
 
-    /// <summary>The page size when a list request names none.</summary>
-    public const int DefaultPageSize = 12;
-
-    /// <summary>The largest page size a list request may ask for.</summary>
-    public const int MaxPageSize = 100;
-
     private static ProjectDto ToDto(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog) => new(
         project.Id,
         project.Name,
@@ -60,23 +54,11 @@ internal static class ProjectEndpoints
     private static async Task<Results<ValidationProblem, Ok<ProjectPageDto>>> ListAsync(
         string? search, int? page, int? pageSize, FlowchemyDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken)
     {
-        var errors = new Dictionary<string, string[]>();
-        if (page < 1)
+        if (ListPaging.Validate(page, pageSize, "projects") is { } problem)
         {
-            errors["page"] = ["Pages are counted from 1."];
+            return problem;
         }
 
-        if (pageSize is < 1 or > MaxPageSize)
-        {
-            errors["pageSize"] = [$"Ask for 1 to {MaxPageSize} projects per page."];
-        }
-
-        if (errors.Count > 0)
-        {
-            return TypedResults.ValidationProblem(errors, title: "The project list request has problems.");
-        }
-
-        var size = pageSize ?? DefaultPageSize;
         var text = search?.Trim();
         var matches = (await db.Projects.AsNoTracking().ToListAsync(cancellationToken))
             .Where(project => string.IsNullOrEmpty(text) || Matches(project, text))
@@ -84,9 +66,7 @@ internal static class ProjectEndpoints
             .ThenBy(project => project.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(project => project.Id)
             .ToList();
-        var lastPage = Math.Max(1, (matches.Count + size - 1) / size);
-        var served = Math.Min(page ?? 1, lastPage);
-        var items = matches.Skip((served - 1) * size).Take(size).ToList();
+        var (items, served, size) = ListPaging.Slice(matches, page, pageSize);
         var ids = items.Select(project => project.Id).ToList();
         var workflows = (await db.Workflows.AsNoTracking().Where(workflow => ids.Contains(workflow.ProjectId)).ToListAsync(cancellationToken))
             .ToLookup(workflow => workflow.ProjectId);

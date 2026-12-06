@@ -69,6 +69,39 @@ public interface IFlowchemyApi
     /// <returns>The projects' names.</returns>
     Task<UsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Lists the workspace's API keys a page at a time, by name, never with their values.</summary>
+    /// <param name="search">Text the name or the description contains, or <see langword="null"/> for every key.</param>
+    /// <param name="page">The page, counted from 1.</param>
+    /// <param name="pageSize">Keys per page, 1 to 100.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The page: the last one when <paramref name="page"/> is past the end.</returns>
+    Task<ApiKeyPageDto> GetApiKeysAsync(string? search, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>Creates an API key; the server encrypts the value and never sends it back.</summary>
+    /// <param name="input">The name, description and value.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The created key, without its value.</returns>
+    Task<ApiKeyDto> CreateApiKeyAsync(ApiKeyCreateDto input, CancellationToken cancellationToken);
+
+    /// <summary>Changes an API key's description, and replaces its value when a new one is given.</summary>
+    /// <param name="id">The key id.</param>
+    /// <param name="input">The description, and the new value or none.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The changed key, without its value.</returns>
+    Task<ApiKeyDto> UpdateApiKeyAsync(Guid id, ApiKeyUpdateDto input, CancellationToken cancellationToken);
+
+    /// <summary>Deletes an API key.</summary>
+    /// <param name="id">The key id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is gone.</returns>
+    Task DeleteApiKeyAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Finds the projects whose saved workflows refer to an API key.</summary>
+    /// <param name="id">The key id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The projects' names.</returns>
+    Task<UsageDto> GetApiKeyUsageAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>Lists a project's files, newest first.</summary>
     /// <param name="projectId">The project id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

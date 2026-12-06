@@ -42,6 +42,7 @@ public sealed class InfrastructureServiceCollectionExtensionsTests : IDisposable
         Assert.Same(services.GetRequiredService<WorkspaceFileStore>(), services.GetRequiredService<IFileStore>());
         Assert.NotNull(services.GetRequiredService<AuditLog>());
         Assert.NotNull(services.GetRequiredService<CredentialVault>());
+        Assert.NotNull(services.GetRequiredService<Flowchemy.Infrastructure.Vaults.ApiKeyVault>());
         Assert.NotNull(services.GetRequiredService<CredentialService>());
         Assert.Equal(3, services.GetRequiredService<CredentialKindRegistry>().Kinds.Count);
         Assert.Same(services.GetRequiredService<CredentialChatClientProvider>(), services.GetRequiredService<IChatClientProvider>());

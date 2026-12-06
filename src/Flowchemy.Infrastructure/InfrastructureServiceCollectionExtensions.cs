@@ -1,13 +1,14 @@
-using Flowchemy.Core.Services;
-using Flowchemy.Infrastructure.Audit;
-using Flowchemy.Infrastructure.Credentials;
 using System.Net;
 using System.Net.Mail;
+using Flowchemy.Core.Services;
 using Flowchemy.Infrastructure.Accounts;
+using Flowchemy.Infrastructure.Audit;
+using Flowchemy.Infrastructure.Credentials;
 using Flowchemy.Infrastructure.Data;
 using Flowchemy.Infrastructure.Mail;
 using Flowchemy.Infrastructure.Network;
 using Flowchemy.Infrastructure.Storage;
+using Flowchemy.Infrastructure.Vaults;
 using Flowchemy.Infrastructure.Workspaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +42,7 @@ public static class InfrastructureServiceCollectionExtensions
             options.UseSqlite(provider.GetRequiredService<IOptions<StorageOptions>>().Value.ConnectionString));
 
         services.TryAddSingleton<CredentialVault>();
+        services.TryAddSingleton<ApiKeyVault>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, EchoCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OllamaCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OpenAICompatibleCredentialKind>());

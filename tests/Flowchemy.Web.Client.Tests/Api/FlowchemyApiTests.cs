@@ -26,6 +26,12 @@ public sealed class FlowchemyApiTests : IDisposable
         ["UpdateVariable"] = ((api, ct) => api.UpdateVariableAsync(Id, new VariableInputDto("N", VariableKind.Runtime, null), ct), "PUT", $"/api/v1/variables/{Id}", Variable()),
         ["DeleteVariable"] = ((api, ct) => api.DeleteVariableAsync(Id, ct), "DELETE", $"/api/v1/variables/{Id}", null),
         ["GetVariableUsage"] = ((api, ct) => api.GetVariableUsageAsync(Id, ct), "GET", $"/api/v1/variables/{Id}/usage", new UsageDto(["P"])),
+        ["GetApiKeys"] = ((api, ct) => api.GetApiKeysAsync(null, 1, 6, ct), "GET", "/api/v1/api-keys?page=1&pageSize=6", ApiKeyPage()),
+        ["GetApiKeysSearch"] = ((api, ct) => api.GetApiKeysAsync("a b&c", 2, 12, ct), "GET", "/api/v1/api-keys?page=2&pageSize=12&search=a%20b%26c", ApiKeyPage()),
+        ["CreateApiKey"] = ((api, ct) => api.CreateApiKeyAsync(new ApiKeyCreateDto("N", null, "v"), ct), "POST", "/api/v1/api-keys", ApiKey()),
+        ["UpdateApiKey"] = ((api, ct) => api.UpdateApiKeyAsync(Id, new ApiKeyUpdateDto("D", null), ct), "PUT", $"/api/v1/api-keys/{Id}", ApiKey()),
+        ["DeleteApiKey"] = ((api, ct) => api.DeleteApiKeyAsync(Id, ct), "DELETE", $"/api/v1/api-keys/{Id}", null),
+        ["GetApiKeyUsage"] = ((api, ct) => api.GetApiKeyUsageAsync(Id, ct), "GET", $"/api/v1/api-keys/{Id}/usage", new UsageDto(["P"])),
         ["GetFiles"] = ((api, ct) => api.GetFilesAsync(Id, ct), "GET", $"/api/v1/projects/{Id}/files", Array.Empty<StoredFileDto>()),
         ["UploadFile"] = ((api, ct) => api.UploadFileAsync(Id, "notes.md", new MemoryStream("# Hi"u8.ToArray()), ct), "POST", $"/api/v1/projects/{Id}/files", new StoredFileDto(FileId, "notes.md", 4, Time)),
         ["DeleteFile"] = ((api, ct) => api.DeleteFileAsync(Id, FileId, ct), "DELETE", $"/api/v1/projects/{Id}/files/{FileId}", null),
@@ -253,6 +259,10 @@ public sealed class FlowchemyApiTests : IDisposable
     private static VariableDto Variable() => new(Id, "N", VariableKind.Static, "1", VariableType.Number, Time, Time);
 
     private static VariablePageDto VariablePage() => new([Variable()], 1, 1, 6);
+
+    private static ApiKeyDto ApiKey() => new(Id, "N", null, Time, Time, Time);
+
+    private static ApiKeyPageDto ApiKeyPage() => new([ApiKey()], 1, 1, 6);
 
     private static CredentialDto Credential() => new(Id, "Echo", "echo", new Dictionary<string, string>(), false, true, Time);
 

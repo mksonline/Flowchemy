@@ -88,10 +88,10 @@ public sealed class RoutesTests : ClientTestContext
         Navigation.NavigateTo("tools");
         var cut = Render<Routes>();
 
-        Navigation.NavigateTo("api-keys");
+        Navigation.NavigateTo("assistants");
 
-        cut.WaitForAssertion(() => Assert.Equal("API Keys", cut.Find("h1#title").TextContent));
-        Assert.Equal("page", cut.Find(".mud-nav-link[href=api-keys]").GetAttribute("aria-current"));
+        cut.WaitForAssertion(() => Assert.Equal("Assistants", cut.Find("h1#title").TextContent));
+        Assert.Equal("page", cut.Find(".mud-nav-link[href=assistants]").GetAttribute("aria-current"));
         Assert.Null(cut.Find(".mud-nav-link[href=tools]").GetAttribute("aria-current"));
     }
 

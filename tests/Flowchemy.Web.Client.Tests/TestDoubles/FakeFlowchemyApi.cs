@@ -27,6 +27,12 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <summary>The projects that use each variable, by variable id; none when there is no entry.</summary>
     public Dictionary<Guid, IReadOnlyList<string>> VariableUsage { get; } = [];
 
+    /// <summary>The workspace's API keys, without values, as the server lists them.</summary>
+    public List<ApiKeyDto> ApiKeys { get; } = [];
+
+    /// <summary>The projects that use each API key, by key id.</summary>
+    public Dictionary<Guid, IReadOnlyList<string>> ApiKeyUsage { get; } = [];
+
     /// <summary>The files per project.</summary>
     public Dictionary<Guid, List<StoredFileDto>> Files { get; } = [];
 
@@ -94,6 +100,17 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <param name="total">The number of matches on all pages; the item count when not given.</param>
     /// <returns>The first page, of 6.</returns>
     public static ProjectPageDto PageOf(IReadOnlyList<ProjectDto> items, int? total = null) => new(items, total ?? items.Count, 1, 6);
+
+    /// <summary>Adds an API key as if the server had stored it.</summary>
+    /// <param name="name">The key's name.</param>
+    /// <param name="description">The optional description.</param>
+    /// <returns>The key, without its value.</returns>
+    public ApiKeyDto AddApiKey(string name, string? description = null)
+    {
+        var key = new ApiKeyDto(NextId(), name, description, Now, Now, Now);
+        ApiKeys.Add(key);
+        return key;
+    }
 
     /// <summary>Adds a variable.</summary>
     /// <param name="name">Its name.</param>
@@ -230,6 +247,63 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     {
         Record($"GetVariableUsage {id}", cancellationToken);
         return Task.FromResult(new UsageDto(VariableUsage.TryGetValue(id, out var projects) ? projects : []));
+    }
+
+    /// <inheritdoc />
+    public Task<ApiKeyPageDto> GetApiKeysAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        Record($"GetApiKeys {search}|{page}|{pageSize}", cancellationToken);
+        var matches = ApiKeys
+            .Where(key => string.IsNullOrWhiteSpace(search)
+                || key.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || key.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)
+            .ToList();
+        var served = Math.Min(page, Math.Max(1, (matches.Count + pageSize - 1) / pageSize));
+        return Task.FromResult(new ApiKeyPageDto([.. matches.Skip((served - 1) * pageSize).Take(pageSize)], matches.Count, served, pageSize));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Refuses a name in use, ignoring case, with the server's field problem. The call record keeps the value, so tests can check what was sent.</remarks>
+    public Task<ApiKeyDto> CreateApiKeyAsync(ApiKeyCreateDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"CreateApiKey {input.Name}|{input.Description}|{input.Value}", cancellationToken);
+        if (ApiKeys.Any(key => string.Equals(key.Name, input.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ApiException("The API key has problems.", 400, new Dictionary<string, string[]> { ["name"] = [$"An API key named \"{input.Name}\" already exists."] });
+        }
+
+        return Task.FromResult(AddApiKey(input.Name, input.Description));
+    }
+
+    /// <inheritdoc />
+    public Task<ApiKeyDto> UpdateApiKeyAsync(Guid id, ApiKeyUpdateDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"UpdateApiKey {id}|{input.Description}|{input.Value ?? "(keep)"}", cancellationToken);
+        var index = ApiKeys.FindIndex(key => key.Id == id);
+        if (index < 0)
+        {
+            throw NotFound();
+        }
+
+        ApiKeys[index] = ApiKeys[index] with { Description = input.Description };
+        return Task.FromResult(ApiKeys[index]);
+    }
+
+    /// <inheritdoc />
+    public Task DeleteApiKeyAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"DeleteApiKey {id}", cancellationToken);
+        ApiKeys.RemoveAll(key => key.Id == id);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<UsageDto> GetApiKeyUsageAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"GetApiKeyUsage {id}", cancellationToken);
+        return Task.FromResult(new UsageDto(ApiKeyUsage.TryGetValue(id, out var projects) ? projects : []));
     }
 
     /// <inheritdoc />

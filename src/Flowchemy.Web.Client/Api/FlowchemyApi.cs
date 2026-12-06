@@ -75,6 +75,34 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
         SendAsync<UsageDto>(HttpMethod.Get, $"variables/{id}/usage", null, cancellationToken);
 
     /// <inheritdoc />
+    public Task<ApiKeyPageDto> GetApiKeysAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var path = string.Create(CultureInfo.InvariantCulture, $"api-keys?page={page}&pageSize={pageSize}");
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            path += "&search=" + Uri.EscapeDataString(search);
+        }
+
+        return SendAsync<ApiKeyPageDto>(HttpMethod.Get, path, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ApiKeyDto> CreateApiKeyAsync(ApiKeyCreateDto input, CancellationToken cancellationToken) =>
+        SendAsync<ApiKeyDto>(HttpMethod.Post, "api-keys", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ApiKeyDto> UpdateApiKeyAsync(Guid id, ApiKeyUpdateDto input, CancellationToken cancellationToken) =>
+        SendAsync<ApiKeyDto>(HttpMethod.Put, $"api-keys/{id}", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteApiKeyAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"api-keys/{id}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<UsageDto> GetApiKeyUsageAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<UsageDto>(HttpMethod.Get, $"api-keys/{id}/usage", null, cancellationToken);
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<StoredFileDto>> GetFilesAsync(Guid projectId, CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<StoredFileDto>>(HttpMethod.Get, $"projects/{projectId}/files", null, cancellationToken);
 

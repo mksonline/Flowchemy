@@ -26,6 +26,7 @@ internal static class ApiEndpoints
         api.MapFileEndpoints(limits);
         api.MapCredentialEndpoints();
         api.MapVariableEndpoints();
+        api.MapApiKeyEndpoints();
         api.MapLimitsEndpoints();
         api.MapPreferencesEndpoints();
         api.MapAccountApiEndpoints();

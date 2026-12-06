@@ -38,6 +38,9 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
     /// <summary>The workspace's variables (R1.38).</summary>
     public DbSet<Variable> Variables => Set<Variable>();
 
+    /// <summary>The API keys of the current workspace (R1.39); their values are encrypted.</summary>
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+
     /// <summary>The current workspace's uploaded files.</summary>
     public DbSet<StoredFile> Files => Set<StoredFile>();
 
@@ -126,6 +129,15 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
             variable.Property(row => row.Value).HasMaxLength(Variable.MaxValueLength);
             variable.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
             variable.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ApiKey>(key =>
+        {
+            key.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            key.Property(row => row.Name).HasMaxLength(ApiKey.MaxNameLength).UseCollation("NOCASE");
+            key.Property(row => row.Description).HasMaxLength(ApiKey.MaxDescriptionLength);
+            key.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
+            key.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<StoredFile>(file =>

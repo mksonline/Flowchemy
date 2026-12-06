@@ -11,12 +11,6 @@ namespace Flowchemy.Web.Api;
 /// <summary>Variables of the current workspace: <c>/api/v1/variables</c> (R1.38, owner decision Q18), listed a page at a time.</summary>
 internal static class VariableEndpoints
 {
-    /// <summary>The page size when a list request names none.</summary>
-    public const int DefaultPageSize = 12;
-
-    /// <summary>The largest page size a list request may ask for.</summary>
-    public const int MaxPageSize = 100;
-
     /// <summary>Maps the variable endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     public static void MapVariableEndpoints(this RouteGroupBuilder api)
@@ -46,33 +40,19 @@ internal static class VariableEndpoints
     private static async Task<Results<ValidationProblem, Ok<VariablePageDto>>> ListAsync(
         string? search, int? page, int? pageSize, FlowchemyDbContext db, CancellationToken cancellationToken)
     {
-        var errors = new Dictionary<string, string[]>();
-        if (page < 1)
+        if (ListPaging.Validate(page, pageSize, "variables") is { } problem)
         {
-            errors["page"] = ["Pages are counted from 1."];
+            return problem;
         }
 
-        if (pageSize is < 1 or > MaxPageSize)
-        {
-            errors["pageSize"] = [$"Ask for 1 to {MaxPageSize} variables per page."];
-        }
-
-        if (errors.Count > 0)
-        {
-            return TypedResults.ValidationProblem(errors, title: "The variable list request has problems.");
-        }
-
-        var size = pageSize ?? DefaultPageSize;
         var text = search?.Trim();
         var matches = (await db.Variables.AsNoTracking().ToListAsync(cancellationToken))
             .Where(variable => string.IsNullOrEmpty(text) || Matches(variable, text))
             .OrderBy(variable => variable.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(variable => variable.Id)
             .ToList();
-        var lastPage = Math.Max(1, (matches.Count + size - 1) / size);
-        var served = Math.Min(page ?? 1, lastPage);
-        var items = matches.Skip((served - 1) * size).Take(size).Select(ToDto).ToList();
-        return TypedResults.Ok(new VariablePageDto(items, matches.Count, served, size));
+        var (items, served, size) = ListPaging.Slice(matches, page, pageSize);
+        return TypedResults.Ok(new VariablePageDto([.. items.Select(ToDto)], matches.Count, served, size));
     }
 
     private static async Task<Results<NotFound, Ok<VariableDto>>> GetAsync(Guid id, FlowchemyDbContext db, CancellationToken cancellationToken) =>
@@ -92,7 +72,11 @@ internal static class VariableEndpoints
         var variable = new Variable { Id = Guid.NewGuid(), Name = input.Name, CreatedAt = now };
         Apply(variable, input, now);
         db.Variables.Add(variable);
-        await db.SaveChangesAsync(cancellationToken);
+        if (await SaveAsync(db, input.Name, cancellationToken) is { } lost)
+        {
+            return lost;
+        }
+
         return TypedResults.Created($"/api/v1/variables/{variable.Id}", ToDto(variable));
     }
 
@@ -111,7 +95,11 @@ internal static class VariableEndpoints
         }
 
         Apply(variable, input, timeProvider.GetUtcNow().UtcDateTime);
-        await db.SaveChangesAsync(cancellationToken);
+        if (await SaveAsync(db, input.Name, cancellationToken) is { } lost)
+        {
+            return lost;
+        }
+
         return TypedResults.Ok(ToDto(variable));
     }
 
@@ -139,6 +127,23 @@ internal static class VariableEndpoints
             : TypedResults.Ok(new UsageDto(await ReferenceUsage.ProjectsAsync(db, ReferenceSyntax.Variable, variable.Name, cancellationToken)));
     }
 
+    private static string NameInUse(string name) => $"A variable named \"{name}\" already exists.";
+
+    // Another request may take the name between the check and the save; the unique index refuses it, and the answer is
+    // the same problem as the check's.
+    private static async Task<ValidationProblem?> SaveAsync(FlowchemyDbContext db, string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = [NameInUse(name)] }, title: "The variable has problems.");
+        }
+    }
+
     private static void Apply(Variable variable, VariableInputDto input, DateTime now)
     {
         variable.Name = input.Name;
@@ -163,7 +168,7 @@ internal static class VariableEndpoints
         else if (await db.Variables.AnyAsync(row => row.Name == input.Name && row.Id != id, cancellationToken))
         {
             // The column compares without case, so this finds Audience for audience too.
-            errors["name"] = [$"A variable named \"{input.Name}\" already exists."];
+            errors["name"] = [NameInUse(input.Name)];
         }
 
         if (!Enum.IsDefined(input.Kind))

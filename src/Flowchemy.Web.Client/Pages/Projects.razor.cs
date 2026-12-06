@@ -12,8 +12,8 @@ namespace Flowchemy.Web.Client.Pages;
 /// </summary>
 public sealed partial class Projects
 {
-    /// <summary>How many tile colours there are (<c>accent-0</c> to <c>accent-7</c> in the page's styles).</summary>
-    public const int AccentCount = 8;
+    /// <summary>How many tile colours there are (<see cref="ListPage.AccentCount"/>).</summary>
+    public const int AccentCount = ListPage.AccentCount;
 
     /// <summary>Projects per page: at most six, as the owner's design shows (Q12).</summary>
     public const int PageSize = 6;
@@ -41,7 +41,7 @@ public sealed partial class Projects
     public static int AccentOf(ProjectDto project)
     {
         ArgumentNullException.ThrowIfNull(project);
-        return (int)((uint)project.Id.GetHashCode() % AccentCount);
+        return ListPage.AccentOf(project.Id);
     }
 
     /// <inheritdoc />

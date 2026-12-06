@@ -107,6 +107,14 @@ public sealed partial class ListPage
         }
     }
 
+    /// <summary>How many tile colours there are (<c>accent-0</c> to <c>accent-7</c> in the shared styles).</summary>
+    public const int AccentCount = 8;
+
+    /// <summary>The tile colour of an item: stable for its id, and spread over <see cref="AccentCount"/> colours.</summary>
+    /// <param name="id">The item's id.</param>
+    /// <returns>A number from 0 to <see cref="AccentCount"/> − 1.</returns>
+    public static int AccentOf(Guid id) => (int)((uint)id.GetHashCode() % AccentCount);
+
     /// <summary>The date and time of a change, such as "1 Dec 2026, 09:12", in the user's culture and time zone.</summary>
     /// <param name="utc">The time (UTC).</param>
     /// <returns>The text.</returns>

@@ -30,6 +30,15 @@ public static class AuditEventTypes
     /// <summary>A variable was deleted.</summary>
     public const string VariableDeleted = "variable.deleted";
 
+    /// <summary>An API key was created; the subject is its name, never its value.</summary>
+    public const string ApiKeyCreated = "api-key.created";
+
+    /// <summary>An API key's description or value was replaced; the subject is its name, never its value.</summary>
+    public const string ApiKeyUpdated = "api-key.updated";
+
+    /// <summary>An API key was deleted.</summary>
+    public const string ApiKeyDeleted = "api-key.deleted";
+
     /// <summary>A 6-digit account code was sent; the subject is its purpose, never the code (DEC-037).</summary>
     public const string AccountCodeSent = "account.code-sent";
 
