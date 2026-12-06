@@ -15,7 +15,7 @@ Please don't open a public issue. Use **Report a vulnerability** on the reposito
 |---|---|---|
 | Accounts | credential stuffing, brute force | password policy, lockout, sign-in rate limit, secure cookies |
 | Other users' projects | IDOR / horizontal access | workspace-scoped query filter; 404 for foreign ids; tests per endpoint |
-| API keys in credentials | leaks via UI, logs, exports, backups | Data Protection encryption at rest; write-only fields; never logged or exported |
+| Credential secrets and API keys | leaks via UI, logs, exports, prompts, backups | Data Protection encryption at rest; write-only fields; never logged, audited or exported; `$api:` only where a widget sends it to a server |
 | Documents and prompts | exfiltration; XSS via content | authorization; output encoding; no `MarkupString` for untrusted content |
 | Server network | SSRF through provider URLs | outbound request guard; metadata addresses blocked; connect-time IP check |
 | Server | malicious workflow file | size and depth limits; validation; import never executes anything |
@@ -57,8 +57,11 @@ Please don't open a public issue. Use **Report a vulnerability** on the reposito
 
 ### Secrets
 - Credential secrets are encrypted with Data Protection (purpose `Flowchemy.Credentials.v1`); the key ring lives in `<data>/keys`. The API returns `hasSecret`, never a value; a secret left empty in an edit keeps its saved value, and the browser never receives one.
-- Variables (R1.38, Q18) are not secret: their values are stored in plain text, shown on the Variables page and may go into exports by name. A value can't contain `$var:`, so a variable never refers to another. Secrets belong in API Keys (M7, DEC-031).
+- API keys (R1.39, Q19, DEC-042) are encrypted the same way under their own purpose (`Flowchemy.ApiKeys.v1`), so neither kind of payload can be read as the other. `/api/v1/api-keys` never returns a value: answers carry the name, the description and when the value was set; a value is written once and can only be replaced, never read back; the search looks at names and descriptions only; problems never repeat the value; the audit log records creation, changes and deletion by name. Values are 1 to 4000 characters, with line breaks and tabs but no other control characters. The value field is a password field (`new-password`) with a show button; a multi-line value uses a text area that shows what is typed, and the page says so. Keys belong to one workspace and are never exported, shared or put into templates: a workflow carries only `$api:Name`.
+- `$api:Name` is allowed only in widget properties marked as sending the value to a server (Q19); anywhere else it is a validation error, so a key can't reach a prompt, a model or a run result. The engine fills keys in on the server after validation (M7).
+- Variables (R1.38, Q18) are not secret: their values are stored in plain text, shown on the Variables page and may go into exports by name. A value can't contain `$var:` or `$api:`, so a variable never refers to another variable or to a key. Secrets belong in API Keys.
 - The key ring isn't encrypted at rest (Flowchemy uses no OS-specific key protection): protect the data folder or volume. Shared or cloud deployments protect the keys with a certificate or Key Vault/KMS.
+- **Deploying elsewhere (Q19):** credential secrets and API keys travel with the server's data folder: the database and `<data>/keys` together, under the fixed application name `Flowchemy`, so another machine or a Docker volume reads them. Back up and move both, and treat the copy as a secret. A database without its key ring keeps its keys' names but not their values: replace each value on the API Keys page.
 - No secrets in committed configuration: use environment variables, or user-secrets in development.
 - Logging uses message templates and ids. Never log credential values, cookies, tokens, prompts or document contents; log sizes and ids instead.
 
