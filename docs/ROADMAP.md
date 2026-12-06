@@ -38,6 +38,7 @@ Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketp
 - PostgreSQL provider; cloud deployment guides (Azure Container Apps, AWS ECS/App Runner); shared Data Protection key storage.
 - Re-runs (run history itself → Iteration 1, Executions); parallel branches; scheduling; running a workflow through the API with an API key.
 - Teams: multi-user workspaces, roles and invitations; passkeys and two-factor sign-in; OIDC.
+- Codes by text message (owner decision Q17): verify the phone number in Profile and offer it next to email for password codes; it needs an SMS provider and the owner's choice of one.
 - Export bundles that include uploaded files (`.flowchemy.zip`).
 - Data export and delete-my-data.
 - Observability: OpenTelemetry traces and metrics, with a local exporter by default.

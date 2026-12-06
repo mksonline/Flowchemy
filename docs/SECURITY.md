@@ -28,12 +28,20 @@ Please don't open a public issue. Use **Report a vulnerability** on the reposito
 ### Identity and access
 - ASP.NET Core Identity (DEC-013). Passwords at least 12 characters (length over composition rules); lockout after 5 failures for 15 minutes.
 - First-run setup (`/setup`) creates the admin account, its workspace and an Echo credential, and exists only while there are no accounts: every page redirects there until then, and it answers 404 afterwards (DEC-025). Self-registration doesn't exist.
-- Sign-in shows one message for an unknown email and a wrong password. The return address must be a local path without control characters (`LocalUrl`), so the page can't redirect elsewhere. Emails and passwords are limited to 256 characters.
+- Sign-in takes the email or the username (owner decision Q17): text with `@` is an email, anything else a username, and a new username can't contain `@`. It shows one message for an unknown account and a wrong password, and an unknown account still checks a password hash, so both take as long. The audit log keeps the matched username or `unknown account`, never what was typed. The return address must be a local path without control characters (`LocalUrl`), so the page can't redirect elsewhere. Emails, usernames and passwords are limited to 256 characters.
+- Account changes (R1.43–R1.46, DEC-037): changing the username or the password, or moving to another email, needs the current password; every check of a password or a 6-digit code refuses a locked account and counts a wrong answer toward the lockout (Identity's own change methods don't), and a lockout answers 423, never 401. Codes are random, kept encrypted with Data Protection, valid for 10 minutes and once, burned after 5 tries or when the security stamp changes, and sent at most once a minute and five times an hour per account and purpose. Each check takes its try in one database update before the comparison, so guesses sent at the same moment can't share a try, and a check that collides with another change of the account gets the wrong-code answer and counts too. They go only to a confirmed email; M3.3 marked every existing email unconfirmed, because nothing had proven one. After a username, password or email change the confirmed address gets a notice (an email change notifies the old address, with the new one masked). A password change or reset signs other sessions out within a minute (`SecurityStampValidatorOptions.ValidationInterval`).
+- Forgot password? (`/account/forgot-password`, rate-limited with sign-in) answers the same way, equally fast, whether or not an account matches: the code is sent from a queue after the answer. Reset codes may fill only half of that queue, so a flood of them can't crowd out the change notices. A failed reset gives one message for an unknown account, a wrong or expired code and a locked account, and the page never sends back the password or code typed.
 - Cookie `Flowchemy.Auth`: HttpOnly, Secure in every environment (Flowchemy serves only HTTPS, DEC-027), SameSite=Strict, sliding expiry of 8 hours. The antiforgery cookie is Secure too.
 - Antiforgery on every state-changing request: forms carry Blazor's form token; the WebAssembly client sends the page's token in the `X-XSRF-TOKEN` header, which an endpoint filter checks on every request except GET and HEAD under `/api/v1` and on sign-out (DEC-024).
 - Fallback authorization policy = authenticated user. Anonymous on purpose: `/healthz`, the account pages (setup, sign-in, lockout, access denied) and static assets (the WebAssembly app holds no secrets). API requests without a session get 401, not a redirect.
 - Workspace isolation through EF Core global query filters on the workspace claim; another workspace's id returns 404; integration tests per endpoint.
-- Passkeys and two-factor sign-in: roadmap.
+- Passkeys, two-factor sign-in and codes by text message: roadmap.
+
+### Email
+- Account email goes out through an SMTP server with .NET's built-in client (`Flowchemy:Mail`, DEC-036): STARTTLS on port 587 (port 465 isn't supported), and a password only over TLS unless the server is on the same machine; the settings are checked at start-up. Set the SMTP password through an environment variable (`Flowchemy__Mail__Password`) or user secrets; it is never logged or sent to the browser. A send that takes longer than 30 seconds fails.
+- Only bare addresses are accepted (no display names), and the text is fixed with only a code, a time or a masked address in it, so nothing typed reaches a header or a link.
+- A failed send is logged with the exception types and the SMTP status only: a mail server's answer often repeats the address, so neither an address nor a code reaches the log.
+- In Development without a server, mail is written to `<data>/mail` as `.eml` files, which hold live codes; outside Development a pickup folder is used only when configured, and the log warns that mail isn't sent.
 
 ### Input and output
 - Size limits (`Flowchemy:Limits`): import 5 MB, upload 20 MB, other JSON bodies 1 MB; JSON max depth 64; strongly typed binding only, with no polymorphic deserialization unless the types are allowlisted. The browser reads the upload rules from `GET /api/v1/limits`, so the server's configuration is the only place they're set.
@@ -61,8 +69,8 @@ One `HttpClient` pipeline for user-supplied URLs:
 - Private and loopback ranges are blocked unless `Flowchemy:Network:AllowPrivateNetworks` is true (the local default, so Ollama works).
 
 ### Rate limiting and audit
-- ASP.NET Core rate limiter, a fixed window per client address: `Flowchemy:Limits:SensitiveRequestsPerMinute` (20) per policy for sign-in, setup and credential tests; the import and runs policies are registered for M5. Rejections get 429.
-- `AuditEvents`: setup, sign-in success and failure, lockout, credential create/update/delete and project deletion; imports join in M5. No secrets; subjects (such as a sign-in email) are cut to 256 characters.
+- ASP.NET Core rate limiter, a fixed window per client address: `Flowchemy:Limits:SensitiveRequestsPerMinute` (20) per policy for sign-in (with Forgot password?), setup, credential tests and the account API's password and code requests; the import and runs policies are registered for M5. Rejections get 429. Account codes have their own limit per account and purpose (one a minute, five an hour), so no address can be flooded from many clients.
+- `AuditEvents`: setup, sign-in success and failure, lockout, credential create/update/delete, project deletion, and the account events (a code sent, with its purpose; a reset asked for; a password reset or changed; a username or email changed; an email confirmed; a profile saved, without its values); imports join in M5. No secrets, codes or profile values; subjects (such as a username) are cut to 256 characters.
 
 ### Containers and supply chain
 - Non-root user, minimal runtime image, health check, no secrets baked in, `/data` volume, read-only root file system where possible.
@@ -75,7 +83,7 @@ One `HttpClient` pipeline for user-supplied URLs:
 - Chat memory (P12): opt-in and off by default; users can view and delete what is remembered.
 
 ## 5. Privacy
-- Store the minimum personal data: email, password hash, settings.
+- Store the minimum personal data: email, password hash, settings, and the profile the user chooses to fill in (owner decision Q17, DEC-038): full name, phone and date of birth, all optional. Only the user sees them; they never reach logs, audit entries or exports.
 - No telemetry or phone-home. If that ever changes: opt-in, documented and anonymous.
 - Data export and delete-my-data are on the roadmap, due before any multi-user cloud hosting.
 - Exports can contain prompts and file references; the export dialog says so.

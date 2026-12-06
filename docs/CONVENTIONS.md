@@ -69,7 +69,8 @@ Use these skills when the session lists them. Names vary between plugin versions
 - A control whose feature a later milestone builds says so when used ("… arrives in milestone M4 of this iteration") rather than doing nothing; a section without its page yet shows `ComingSoon`.
 - Every interactive element is labelled and reachable by keyboard.
 - Text and icons keep the WCAG contrast minimums in both themes (4.5:1 for text, 3:1 for icons); a test checks the palette's colour pairs, and pages reflow down to 320px wide.
-- Pages that call the API derive from `ApiPageBase` (`@inherits ApiPageBase`): load data in `LoadAsync`, wrap other calls in `RunAsync`, pass `PageToken` to every call, and disable buttons while `Busy`.
+- Pages that call the API derive from `ApiPageBase` (`@inherits ApiPageBase`): load data in `LoadAsync`, wrap other calls in `RunAsync`, pass `PageToken` to every call, and disable buttons while `Busy`. Forms send with `RunFormAsync`, naming the fields they show: the server's problems appear on those fields (`HasProblem`, `ProblemText`) and any other problem in the form's alert (`Error`). A card or dialog with messages of its own, such as the Security page's cards, derives from it too and has nothing to load.
+- Pages from the settings menu use `SettingsPage` for their icon, title and description, with a card per task.
 - API request and response types live in `Flowchemy.Web.Client.Api` and end in `Dto`.
 - Components that several pages use live in `Flowchemy.Web.Client.Components`; a dialog opens through a static `ShowAsync` on its component, which returns the result or `null` when cancelled.
 - Choices the user should keep (theme, views) are preferences (DEC-028): read `UserPreferencesState.Current`, change them with `SaveAsync`.

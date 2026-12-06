@@ -15,9 +15,20 @@ Run it locally with the [.NET 10 SDK](https://dotnet.microsoft.com/download). Fl
 dotnet dev-certs https --trust
 dotnet run --project src/Flowchemy.Web     # then open https://localhost:7080
 ```
-The first visit asks you to create the administrator account. Then you can add projects (shown as tiles or a list, each with an optional category), upload `.md` and `.txt` files to a project (its settings menu → Files), add credentials (Echo works offline; [Ollama](https://ollama.com) for local models; any OpenAI-compatible server) and switch between the light and dark themes. Data is kept in `src/Flowchemy.Web/App_Data`; delete that folder to start over.
+The first visit asks you to create the administrator account. Then you can add projects (shown as tiles or a list, each with an optional category), upload `.md` and `.txt` files to a project (its settings menu → Files), add credentials (Echo works offline; [Ollama](https://ollama.com) for local models; any OpenAI-compatible server), switch between the light and dark themes, and use the settings menu (the gear) for **Security** (a username, your password) and **Profile** (your name, phone, date of birth and email). Data is kept in `src/Flowchemy.Web/App_Data`; delete that folder to start over.
 
 The workflow editor arrives later in Iteration 1, and so does Docker (`docker compose up --build`, over HTTPS with a self-signed certificate).
+
+### Email
+Flowchemy emails 6-digit codes to confirm your address, to change your password and for **Forgot password?** on the sign-in page. While you develop (`dotnet run`), the mail is written to `src/Flowchemy.Web/App_Data/mail` as `.eml` files: open the newest one to read the code. To send real mail, give Flowchemy an SMTP server, for example with environment variables:
+```bash
+Flowchemy__Mail__Host=smtp.example.com
+Flowchemy__Mail__Port=587                                  # STARTTLS; port 465 isn't supported
+Flowchemy__Mail__UserName=flowchemy@example.com
+Flowchemy__Mail__Password=...                              # never in a file under version control
+Flowchemy__Mail__From="Flowchemy <flowchemy@example.com>"
+```
+Codes go only to a confirmed email: confirm yours once under the gear → **Profile**. Without a mail server, the email can still be changed there with your password; it stays unconfirmed.
 
 ## Documentation
 | Doc | What's in it |
