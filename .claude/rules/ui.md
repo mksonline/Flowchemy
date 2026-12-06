@@ -14,3 +14,4 @@ paths:
 - Never render untrusted text with `MarkupString`. LLM output and document text are untrusted.
 - Accessible by default: labelled inputs; keyboard access to the panel, canvas commands and dialogs.
 - Keep logic out of `.razor` markup (code-behind or services) so bUnit tests can cover it.
+- For new pages, layouts and visual polish, use the Frontend design skill when the session lists it. The owner's Figma design and the MudBlazor theme still win.

@@ -52,7 +52,7 @@ Keep this section true: when a command changes, update it in the same change.
 5. **Everything round-trips.** Whatever a user can configure serializes to the workflow JSON and imports back unchanged, with a test proving it.
 6. **Cross-platform and local-first.** No OS-specific APIs or hard-coded path separators; works offline with a local LLM; no telemetry by default.
 7. **Document as you go.** XML doc comments on every public type and member (they become the docs). Update the living docs in the same change.
-8. **Test as you go.** Every change ships with tests and keeps the coverage gates in `docs/CONVENTIONS.md`. Never weaken, skip or delete a test to get green.
+8. **Test in batches (DEC-039).** Small changes don't each ship with new tests. Run a test pass when the owner asks, after 5–10 code changes, when an area drops below 70% line coverage, and before a milestone is ticked; that last pass must meet the gates in `docs/CONVENTIONS.md`. Security code, bug fixes and anything that changes the workflow JSON still get their test in the same change. Never weaken, skip or delete a test to get green.
 9. **Demoable increments.** Each milestone ends with a clean build, green tests and a runnable demo step.
 
 ## Working agreement
@@ -68,4 +68,6 @@ Keep this section true: when a command changes, update it in the same change.
 - Prefer Grep and targeted reads over whole-file reads. Use the Explore subagent for broad searches and the reviewer subagents for reviews.
 - Keep tool output small: quiet build verbosity, filtered test runs while iterating, the full check once at the end.
 - Summarize logs instead of pasting them; don't re-read files you just wrote.
+- Do repeatable work once per milestone, not once per step: the full check, reviewer subagents, the browser demo, living-doc updates and the progress-log line. Screenshots only when the owner asks.
+- Use the installed plugin skills where they fit: see `docs/CONVENTIONS.md` § Plugin skills.
 - One milestone per session. Before stopping, update the iteration doc's progress log so a fresh session (`/clear`) can resume from it.

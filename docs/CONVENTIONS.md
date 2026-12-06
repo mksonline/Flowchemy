@@ -35,6 +35,29 @@
 
 - Exclusions only with `[ExcludeFromCodeCoverage(Justification = "…")]`, for generated or bootstrap code.
 - Test projects get their runner and coverage packages from `tests/Directory.Build.props`, so a test `.csproj` lists only its project references and any extra packages (DEC-022).
+- **Test passes (DEC-039, P13).** Code changes don't each ship with new tests. A test pass writes or updates the missing tests, then runs `dotnet run scripts/check.cs`. Run one:
+  - when the owner asks;
+  - after 5–10 code changes (steps or commits that change `src/`) since the last pass. The progress log records the count, so a fresh session can pick it up;
+  - when an area drops below 70% line coverage;
+  - before a milestone is ticked. This pass must meet the gates above, so coverage at each milestone stays where it was.
+
+  Between passes, build, and run the existing tests for code you changed only when the change could break them.
+- Exceptions that get their test in the same change:
+  - security code: auth, workspace scoping, credentials and secrets;
+  - bug fixes, with a test that fails without the fix;
+  - anything that changes the workflow JSON, with a round-trip test (golden rule 5).
+
+## Plugin skills
+Use these skills when the session lists them. Names vary between plugin versions, so match by plugin. They don't override `CLAUDE.md` or this file. For example, Superpowers' test-driven development applies inside a test pass, not to every small change.
+
+| Work | Plugin and skill |
+|---|---|
+| Planning an iteration or milestone | Superpowers: brainstorming, then writing plans |
+| Test passes, bug fixes, failing builds | Superpowers: test-driven development, systematic debugging |
+| Before reporting work as done | Superpowers: verification before completion |
+| Pages, layouts, components, visual polish | Frontend design. The owner's Figma design and the MudBlazor theme win where they differ. |
+| `/optimize`, the revisit review, `/audit` | GoF patterns: find the design patterns and flag over-engineered or misapplied ones |
+| SQLite and EF Core queries, inspecting app data, the later table and analysis widgets | Data |
 
 ## Dependencies
 - Versions live in `Directory.Packages.props` (central package management); project files never specify versions.
