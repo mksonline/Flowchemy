@@ -1,3 +1,4 @@
+using Flowchemy.Core.References;
 using Flowchemy.Core.Variables;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Components;
@@ -50,7 +51,7 @@ public sealed partial class Variables
     public static string Reference(VariableDto variable)
     {
         ArgumentNullException.ThrowIfNull(variable);
-        return VariableText.Prefix + variable.Name;
+        return ReferenceSyntax.Variable.Reference(variable.Name);
     }
 
     /// <inheritdoc />
@@ -108,9 +109,9 @@ public sealed partial class Variables
     // The confirmation names the projects whose saved workflows still refer to the variable (section K).
     private async Task DeleteAsync(VariableDto variable)
     {
-        VariableUsageDto? usage = null;
+        UsageDto? usage = null;
         await RunAsync(async () => usage = await Api.GetVariableUsageAsync(variable.Id, PageToken));
-        if (usage is null || !await VariableDialog.ConfirmDeleteAsync(Dialogs, variable.Name, usage.Projects))
+        if (usage is null || !await ReferenceDelete.ConfirmAsync(Dialogs, ReferenceSyntax.Variable, variable.Name, usage.Projects))
         {
             return;
         }

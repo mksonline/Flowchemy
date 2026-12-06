@@ -25,7 +25,7 @@ public sealed class FlowchemyApiTests : IDisposable
         ["CreateVariable"] = ((api, ct) => api.CreateVariableAsync(new VariableInputDto("N", VariableKind.Static, "1"), ct), "POST", "/api/v1/variables", Variable()),
         ["UpdateVariable"] = ((api, ct) => api.UpdateVariableAsync(Id, new VariableInputDto("N", VariableKind.Runtime, null), ct), "PUT", $"/api/v1/variables/{Id}", Variable()),
         ["DeleteVariable"] = ((api, ct) => api.DeleteVariableAsync(Id, ct), "DELETE", $"/api/v1/variables/{Id}", null),
-        ["GetVariableUsage"] = ((api, ct) => api.GetVariableUsageAsync(Id, ct), "GET", $"/api/v1/variables/{Id}/usage", new VariableUsageDto(["P"])),
+        ["GetVariableUsage"] = ((api, ct) => api.GetVariableUsageAsync(Id, ct), "GET", $"/api/v1/variables/{Id}/usage", new UsageDto(["P"])),
         ["GetFiles"] = ((api, ct) => api.GetFilesAsync(Id, ct), "GET", $"/api/v1/projects/{Id}/files", Array.Empty<StoredFileDto>()),
         ["UploadFile"] = ((api, ct) => api.UploadFileAsync(Id, "notes.md", new MemoryStream("# Hi"u8.ToArray()), ct), "POST", $"/api/v1/projects/{Id}/files", new StoredFileDto(FileId, "notes.md", 4, Time)),
         ["DeleteFile"] = ((api, ct) => api.DeleteFileAsync(Id, FileId, ct), "DELETE", $"/api/v1/projects/{Id}/files/{FileId}", null),

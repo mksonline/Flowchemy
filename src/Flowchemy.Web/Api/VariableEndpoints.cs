@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Flowchemy.Core.References;
 using Flowchemy.Core.Variables;
 using Flowchemy.Infrastructure.Audit;
 using Flowchemy.Infrastructure.Data;
@@ -131,52 +131,13 @@ internal static class VariableEndpoints
     }
 
     // The projects whose saved workflows refer to the variable in any text, for the delete confirmation (section K).
-    private static async Task<Results<NotFound, Ok<VariableUsageDto>>> UsageAsync(Guid id, FlowchemyDbContext db, CancellationToken cancellationToken)
+    private static async Task<Results<NotFound, Ok<UsageDto>>> UsageAsync(Guid id, FlowchemyDbContext db, CancellationToken cancellationToken)
     {
         var variable = await db.Variables.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
-        if (variable is null)
-        {
-            return TypedResults.NotFound();
-        }
-
-        var projectIds = (await db.Workflows.AsNoTracking().Select(workflow => new { workflow.ProjectId, workflow.Document }).ToListAsync(cancellationToken))
-            .Where(workflow => RefersTo(workflow.Document, variable.Name))
-            .Select(workflow => workflow.ProjectId)
-            .ToHashSet();
-        var names = await db.Projects.AsNoTracking().Where(project => projectIds.Contains(project.Id)).Select(project => project.Name).ToListAsync(cancellationToken);
-        return TypedResults.Ok(new VariableUsageDto([.. names.Order(StringComparer.OrdinalIgnoreCase)]));
+        return variable is null
+            ? TypedResults.NotFound()
+            : TypedResults.Ok(new UsageDto(await ReferenceUsage.ProjectsAsync(db, ReferenceSyntax.Variable, variable.Name, cancellationToken)));
     }
-
-    /// <summary>Whether any text in a stored workflow document refers to a variable.</summary>
-    /// <param name="document">The workflow document's JSON.</param>
-    /// <param name="name">The variable's name.</param>
-    /// <returns><see langword="true"/> when a string value in the document refers to the variable.</returns>
-    internal static bool RefersTo(string document, string name)
-    {
-        // Cheap first: most workflows have no reference at all.
-        if (!VariableText.HasReferences(document))
-        {
-            return false;
-        }
-
-        try
-        {
-            using var json = JsonDocument.Parse(document);
-            return RefersTo(json.RootElement, name);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static bool RefersTo(JsonElement element, string name) => element.ValueKind switch
-    {
-        JsonValueKind.String => VariableText.RefersTo(element.GetString()!, name),
-        JsonValueKind.Object => element.EnumerateObject().Any(property => RefersTo(property.Value, name)),
-        JsonValueKind.Array => element.EnumerateArray().Any(item => RefersTo(item, name)),
-        _ => false,
-    };
 
     private static void Apply(Variable variable, VariableInputDto input, DateTime now)
     {
@@ -186,12 +147,18 @@ internal static class VariableEndpoints
         variable.UpdatedAt = now;
     }
 
+    /// <summary>Why a variable's value can't contain a reserved sign: it would refer to another resource.</summary>
+    /// <param name="sign">The sign found in the value.</param>
+    /// <returns>The message for the value field.</returns>
+    internal static string ReservedSignMessage(ReferenceSyntax sign) =>
+        $"A value can't contain {sign.Prefix}: it always starts a reference, and a variable's value can't refer to a variable or an API key.";
+
     private static async Task<ValidationProblem?> ValidateAsync(VariableInputDto input, Guid? id, FlowchemyDbContext db, CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>();
-        if (!VariableNames.IsValid(input.Name))
+        if (!ReferenceNames.IsValid(input.Name))
         {
-            errors["name"] = [VariableNames.Rule];
+            errors["name"] = [ReferenceNames.Rule];
         }
         else if (await db.Variables.AnyAsync(row => row.Name == input.Name && row.Id != id, cancellationToken))
         {
@@ -211,9 +178,9 @@ internal static class VariableEndpoints
         {
             errors["value"] = [$"Keep the value to {Variable.MaxValueLength} characters."];
         }
-        else if (input.Value is not null && VariableText.HasReferences(input.Value))
+        else if (input.Value is not null && ReferenceSyntax.FindAny(input.Value) is { } sign)
         {
-            errors["value"] = [$"A value can't contain {VariableText.Prefix}: it always starts a variable reference, and a value can't refer to another variable."];
+            errors["value"] = [ReservedSignMessage(sign)];
         }
 
         return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors, title: "The variable has problems.");

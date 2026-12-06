@@ -7,7 +7,7 @@
             {
                 <MudAlert Severity="Severity.Error" Dense="true" id="variable-error">@Error</MudAlert>
             }
-            <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="@VariableNames.MaxLength" Required="true" AutoFocus="true"
+            <MudTextField @bind-Value="Name" Immediate="true" Label="Name" MaxLength="@ReferenceNames.MaxLength" Required="true" AutoFocus="true"
                           HelperText="@NameHelp" Error="@(NameError is not null)" ErrorText="@NameError" id="variable-name" />
             <MudRadioGroup T="VariableKind" @bind-Value="Kind" id="variable-kind">
                 <MudRadio T="VariableKind" Value="VariableKind.Static" Color="Color.Primary" id="variable-static">Static: a value you type here</MudRadio>
@@ -27,7 +27,7 @@
             @if (Renamed)
             {
                 <MudAlert Severity="Severity.Info" Dense="true" id="variable-renamed">
-                    Widgets that use @VariableText.Prefix@Existing!.Name keep that name: change them to @VariableText.Prefix@Name.Trim().
+                    Widgets that use @ReferenceSyntax.Variable.Prefix@Existing!.Name keep that name: change them to @ReferenceSyntax.Variable.Prefix@Name.Trim().
                 </MudAlert>
             }
         </MudStack>

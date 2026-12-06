@@ -174,7 +174,7 @@ public sealed class VariablesTests : ClientTestContext
         dialogs.Find("#variable-name").Input("Greeting");
         dialogs.Find("#variable-value").Input("Hi $var:Audience");
 
-        Assert.Contains("always starts a variable reference", dialogs.Markup, StringComparison.Ordinal);
+        Assert.Contains("$var: always starts a reference", dialogs.Markup, StringComparison.Ordinal);
         Assert.True(dialogs.Find("#variable-save").HasAttribute("disabled"));
     }
 

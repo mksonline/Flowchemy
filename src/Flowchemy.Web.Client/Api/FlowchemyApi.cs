@@ -71,8 +71,8 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
         SendAsync(HttpMethod.Delete, $"variables/{id}", cancellationToken);
 
     /// <inheritdoc />
-    public Task<VariableUsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken) =>
-        SendAsync<VariableUsageDto>(HttpMethod.Get, $"variables/{id}/usage", null, cancellationToken);
+    public Task<UsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<UsageDto>(HttpMethod.Get, $"variables/{id}/usage", null, cancellationToken);
 
     /// <inheritdoc />
     public Task<IReadOnlyList<StoredFileDto>> GetFilesAsync(Guid projectId, CancellationToken cancellationToken) =>

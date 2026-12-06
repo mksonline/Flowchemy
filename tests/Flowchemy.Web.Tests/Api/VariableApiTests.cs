@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Flowchemy.Core.References;
 using Flowchemy.Core.Variables;
 using Flowchemy.Infrastructure.Audit;
 using Flowchemy.Infrastructure.Data;
@@ -116,6 +117,7 @@ public sealed class VariableApiTests : IAsyncLifetime
     [Theory]
     [InlineData("Hi $var:Audience")]
     [InlineData("costs $VAR:")]
+    [InlineData("Bearer $api:OpenAIKey")]
     public async Task Create_ValueWithTheReservedSign_Is400(string value)
     {
         var response = await _client.PostAsJsonAsync("api/v1/variables", new VariableInputDto("Greeting", VariableKind.Static, value), Ct);
@@ -262,7 +264,7 @@ public sealed class VariableApiTests : IAsyncLifetime
         await SetMainWorkflowAsync(alpha, Workflow("$var:Audience"));
         await SetMainWorkflowAsync(other, Workflow("$var:Audiences and audience"));
 
-        var usage = await _client.GetFromJsonAsync<VariableUsageDto>($"api/v1/variables/{audience.Id}/usage", Ct);
+        var usage = await _client.GetFromJsonAsync<UsageDto>($"api/v1/variables/{audience.Id}/usage", Ct);
 
         Assert.Equal(["alpha", "Zeta"], usage!.Projects);
     }
@@ -273,7 +275,7 @@ public sealed class VariableApiTests : IAsyncLifetime
         var audience = await CreateAsync("Audience", VariableKind.Static, "World");
         await FlowchemyAppFactory.CreateProjectAsync(_client, "Plain");
 
-        var usage = await _client.GetFromJsonAsync<VariableUsageDto>($"api/v1/variables/{audience.Id}/usage", Ct);
+        var usage = await _client.GetFromJsonAsync<UsageDto>($"api/v1/variables/{audience.Id}/usage", Ct);
 
         Assert.Empty(usage!.Projects);
     }
@@ -293,7 +295,7 @@ public sealed class VariableApiTests : IAsyncLifetime
     [InlineData("{\"plain\":\"text\"}", false)]
     public void RefersTo_LooksAtTextValuesOnly(string document, bool expected)
     {
-        Assert.Equal(expected, VariableEndpoints.RefersTo(document, "Audience"));
+        Assert.Equal(expected, ReferenceUsage.RefersTo(document, ReferenceSyntax.Variable, "Audience"));
     }
 
     private static string Workflow(string text) =>

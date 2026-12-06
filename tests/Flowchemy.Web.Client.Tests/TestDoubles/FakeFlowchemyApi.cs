@@ -226,10 +226,10 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     }
 
     /// <inheritdoc />
-    public Task<VariableUsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken)
+    public Task<UsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken)
     {
         Record($"GetVariableUsage {id}", cancellationToken);
-        return Task.FromResult(new VariableUsageDto(VariableUsage.TryGetValue(id, out var projects) ? projects : []));
+        return Task.FromResult(new UsageDto(VariableUsage.TryGetValue(id, out var projects) ? projects : []));
     }
 
     /// <inheritdoc />

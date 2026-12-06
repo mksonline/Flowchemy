@@ -67,7 +67,7 @@ public interface IFlowchemyApi
     /// <param name="id">The variable id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The projects' names.</returns>
-    Task<VariableUsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken);
+    Task<UsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>Lists a project's files, newest first.</summary>
     /// <param name="projectId">The project id.</param>
