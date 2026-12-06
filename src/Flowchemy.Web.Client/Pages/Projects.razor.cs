@@ -1,4 +1,3 @@
-using System.Globalization;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Components;
 using Microsoft.AspNetCore.Components;
@@ -36,17 +35,6 @@ public sealed partial class Projects
     private ProjectView View { get; set; }
 
 
-    private int PageCount => Result is null ? 1 : Math.Max(1, (Result.Total + Result.PageSize - 1) / Result.PageSize);
-
-    private string Range
-    {
-        get
-        {
-            var first = ((Result!.Page - 1) * Result.PageSize) + 1;
-            return string.Create(CultureInfo.CurrentCulture, $"Items {first} to {first + Result.Items.Count - 1} of {Result.Total}");
-        }
-    }
-
     /// <summary>The tile colour of a project: stable, and spread over <see cref="AccentCount"/> colours.</summary>
     /// <param name="project">The project.</param>
     /// <returns>A number from 0 to <see cref="AccentCount"/> − 1.</returns>
@@ -61,13 +49,6 @@ public sealed partial class Projects
 
     /// <inheritdoc />
     protected override Task LoadAsync() => ReloadAsync();
-
-    // Such as "1 Dec 2026, 09:12", with month names and the clock of the user's culture.
-    private static string Updated(ProjectDto project)
-    {
-        var local = project.UpdatedAt.ToLocalTime();
-        return string.Create(CultureInfo.CurrentCulture, $"{local:d MMM yyyy}, {local:t}");
-    }
 
     private Task SearchAsync(string text)
     {

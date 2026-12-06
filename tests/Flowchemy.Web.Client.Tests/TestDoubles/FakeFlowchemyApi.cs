@@ -21,6 +21,12 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <summary>The projects, in the order the server returns them.</summary>
     public List<ProjectDto> Projects { get; } = [];
 
+    /// <summary>The variables, in the order the server returns them (by name).</summary>
+    public List<VariableDto> Variables { get; } = [];
+
+    /// <summary>The projects that use each variable, by variable id; none when there is no entry.</summary>
+    public Dictionary<Guid, IReadOnlyList<string>> VariableUsage { get; } = [];
+
     /// <summary>The files per project.</summary>
     public Dictionary<Guid, List<StoredFileDto>> Files { get; } = [];
 
@@ -89,6 +95,17 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <returns>The first page, of 6.</returns>
     public static ProjectPageDto PageOf(IReadOnlyList<ProjectDto> items, int? total = null) => new(items, total ?? items.Count, 1, 6);
 
+    /// <summary>Adds a variable.</summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="value">A static variable's value, or <see langword="null"/> for a runtime variable.</param>
+    /// <returns>The variable.</returns>
+    public VariableDto AddVariable(string name, string? value = null)
+    {
+        var variable = ToVariable(NextId(), new VariableInputDto(name, value is null ? VariableKind.Runtime : VariableKind.Static, value));
+        Variables.Add(variable);
+        return variable;
+    }
+
     /// <summary>Adds a file to a project.</summary>
     /// <param name="projectId">The project.</param>
     /// <param name="fileName">The file name.</param>
@@ -156,6 +173,63 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
         Record($"DeleteProject {id}", cancellationToken);
         await DeleteProjectHold;
         Projects.RemoveAll(project => project.Id == id);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Pages like the server: past the end, it serves the last page.</remarks>
+    public Task<VariablePageDto> GetVariablesAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        Record($"GetVariables {search}|{page}|{pageSize}", cancellationToken);
+        var matches = Variables
+            .Where(variable => string.IsNullOrWhiteSpace(search)
+                || variable.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || variable.Value?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)
+            .ToList();
+        var served = Math.Min(page, Math.Max(1, (matches.Count + pageSize - 1) / pageSize));
+        return Task.FromResult(new VariablePageDto([.. matches.Skip((served - 1) * pageSize).Take(pageSize)], matches.Count, served, pageSize));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Refuses a name in use, ignoring case, with the server's field problem.</remarks>
+    public Task<VariableDto> CreateVariableAsync(VariableInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"CreateVariable {input.Name}|{input.Kind}|{input.Value}", cancellationToken);
+        CheckName(input.Name, null);
+        var variable = ToVariable(NextId(), input);
+        Variables.Add(variable);
+        return Task.FromResult(variable);
+    }
+
+    /// <inheritdoc />
+    public Task<VariableDto> UpdateVariableAsync(Guid id, VariableInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"UpdateVariable {input.Name}|{input.Kind}|{input.Value}", cancellationToken);
+        var index = Variables.FindIndex(variable => variable.Id == id);
+        if (index < 0)
+        {
+            throw NotFound();
+        }
+
+        CheckName(input.Name, id);
+        Variables[index] = ToVariable(id, input);
+        return Task.FromResult(Variables[index]);
+    }
+
+    /// <inheritdoc />
+    public Task DeleteVariableAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"DeleteVariable {id}", cancellationToken);
+        Variables.RemoveAll(variable => variable.Id == id);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<VariableUsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"GetVariableUsage {id}", cancellationToken);
+        return Task.FromResult(new VariableUsageDto(VariableUsage.TryGetValue(id, out var projects) ? projects : []));
     }
 
     /// <inheritdoc />
@@ -338,6 +412,23 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     }
 
     private static ApiException NotFound() => new("Not Found", 404);
+
+    private static VariableDto ToVariable(Guid id, VariableInputDto input) => new(
+        id,
+        input.Name,
+        input.Kind,
+        input.Kind == VariableKind.Static ? input.Value ?? string.Empty : null,
+        input.Kind == VariableKind.Static ? global::Flowchemy.Web.Client.Variables.VariableTypes.Infer(input.Value ?? string.Empty) : null,
+        Now,
+        Now);
+
+    private void CheckName(string name, Guid? id)
+    {
+        if (Variables.Any(variable => variable.Id != id && string.Equals(variable.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ApiException("The variable has problems.", 400, new Dictionary<string, string[]> { ["name"] = [$"A variable named \"{name}\" already exists."] });
+        }
+    }
 
     private static CredentialDto ToCredential(Guid id, CredentialInputDto input, bool hadSecret) => new(
         id,

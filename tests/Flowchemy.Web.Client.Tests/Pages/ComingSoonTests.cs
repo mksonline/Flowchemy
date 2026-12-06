@@ -32,9 +32,9 @@ public sealed class ComingSoonTests : ClientTestContext
         var cut = Render<ComingSoon>();
         var title = cut.Find("h1#title").GetAttribute("blazor:elementreference");
 
-        Navigation.NavigateTo("variables");
+        Navigation.NavigateTo("api-keys");
 
-        cut.WaitForAssertion(() => Assert.Equal("Variables", cut.Find("h1#title").TextContent));
+        cut.WaitForAssertion(() => Assert.Equal("API Keys", cut.Find("h1#title").TextContent));
         Assert.Contains("milestone M7 of Iteration 1", cut.Find("#milestone").TextContent, StringComparison.Ordinal);
         var focused = Assert.IsType<Microsoft.AspNetCore.Components.ElementReference>(JSInterop.VerifyFocusAsyncInvoke().Arguments[0]);
         Assert.False(string.IsNullOrEmpty(title));
@@ -63,7 +63,7 @@ public sealed class ComingSoonTests : ClientTestContext
         var cut = Render<ComingSoon>();
 
         cut.Instance.Dispose();
-        Navigation.NavigateTo("variables");
+        Navigation.NavigateTo("api-keys");
 
         Assert.Equal("Tools", cut.Find("h1#title").TextContent);
     }
@@ -85,6 +85,6 @@ public sealed class ComingSoonTests : ClientTestContext
             .Cast<Microsoft.AspNetCore.Components.RouteAttribute>().Select(route => route.Template.TrimStart('/'));
 
         Assert.Equal(LaterSections.Select(row => row.Data).Order(), routes.Order());
-        Assert.Equal(7, routes.Count());
+        Assert.Equal(6, routes.Count());
     }
 }

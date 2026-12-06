@@ -36,6 +36,39 @@ public interface IFlowchemyApi
     /// <returns>A task that completes when it is gone.</returns>
     Task DeleteProjectAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Lists the workspace's variables a page at a time, by name.</summary>
+    /// <param name="search">Text the name or the value contains, or <see langword="null"/> for every variable.</param>
+    /// <param name="page">The page, counted from 1.</param>
+    /// <param name="pageSize">Variables per page, 1 to 100.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The page: the last one when <paramref name="page"/> is past the end.</returns>
+    Task<VariablePageDto> GetVariablesAsync(string? search, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>Creates a variable.</summary>
+    /// <param name="input">The name, kind and value.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The new variable.</returns>
+    Task<VariableDto> CreateVariableAsync(VariableInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Changes a variable's name, kind or value.</summary>
+    /// <param name="id">The variable id.</param>
+    /// <param name="input">The new name, kind and value.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The changed variable.</returns>
+    Task<VariableDto> UpdateVariableAsync(Guid id, VariableInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a variable.</summary>
+    /// <param name="id">The variable id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is gone.</returns>
+    Task DeleteVariableAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Finds the projects whose saved workflows refer to a variable.</summary>
+    /// <param name="id">The variable id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The projects' names.</returns>
+    Task<VariableUsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>Lists a project's files, newest first.</summary>
     /// <param name="projectId">The project id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

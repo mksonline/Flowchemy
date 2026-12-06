@@ -27,6 +27,9 @@ public static class AuditEventTypes
     /// <summary>A project was deleted.</summary>
     public const string ProjectDeleted = "project.deleted";
 
+    /// <summary>A variable was deleted.</summary>
+    public const string VariableDeleted = "variable.deleted";
+
     /// <summary>A 6-digit account code was sent; the subject is its purpose, never the code (DEC-037).</summary>
     public const string AccountCodeSent = "account.code-sent";
 

@@ -314,6 +314,42 @@ namespace Flowchemy.Infrastructure.Data.Migrations
                     b.ToTable("Files");
                 });
 
+            modelBuilder.Entity("Flowchemy.Infrastructure.Data.Variable", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsRuntime")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Variables");
+                });
+
             modelBuilder.Entity("Flowchemy.Infrastructure.Data.Workspace", b =>
                 {
                     b.Property<Guid>("Id")
@@ -511,6 +547,15 @@ namespace Flowchemy.Infrastructure.Data.Migrations
                     b.HasOne("Flowchemy.Infrastructure.Data.Project", null)
                         .WithMany("Files")
                         .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Flowchemy.Infrastructure.Data.Variable", b =>
+                {
+                    b.HasOne("Flowchemy.Infrastructure.Data.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

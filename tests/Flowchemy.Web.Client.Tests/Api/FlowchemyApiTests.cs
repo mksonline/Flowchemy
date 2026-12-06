@@ -1,6 +1,7 @@
 using System.Net;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Tests.TestDoubles;
+using Flowchemy.Web.Client.Variables;
 
 namespace Flowchemy.Web.Client.Tests.Api;
 
@@ -19,6 +20,12 @@ public sealed class FlowchemyApiTests : IDisposable
         ["CreateProject"] = ((api, ct) => api.CreateProjectAsync(new ProjectInputDto("N", "D"), ct), "POST", "/api/v1/projects", Project()),
         ["UpdateProject"] = ((api, ct) => api.UpdateProjectAsync(Id, new ProjectInputDto("N", null), ct), "PUT", $"/api/v1/projects/{Id}", Project()),
         ["DeleteProject"] = ((api, ct) => api.DeleteProjectAsync(Id, ct), "DELETE", $"/api/v1/projects/{Id}", null),
+        ["GetVariables"] = ((api, ct) => api.GetVariablesAsync(null, 1, 6, ct), "GET", "/api/v1/variables?page=1&pageSize=6", VariablePage()),
+        ["GetVariablesSearch"] = ((api, ct) => api.GetVariablesAsync("a b&c", 2, 12, ct), "GET", "/api/v1/variables?page=2&pageSize=12&search=a%20b%26c", VariablePage()),
+        ["CreateVariable"] = ((api, ct) => api.CreateVariableAsync(new VariableInputDto("N", VariableKind.Static, "1"), ct), "POST", "/api/v1/variables", Variable()),
+        ["UpdateVariable"] = ((api, ct) => api.UpdateVariableAsync(Id, new VariableInputDto("N", VariableKind.Runtime, null), ct), "PUT", $"/api/v1/variables/{Id}", Variable()),
+        ["DeleteVariable"] = ((api, ct) => api.DeleteVariableAsync(Id, ct), "DELETE", $"/api/v1/variables/{Id}", null),
+        ["GetVariableUsage"] = ((api, ct) => api.GetVariableUsageAsync(Id, ct), "GET", $"/api/v1/variables/{Id}/usage", new VariableUsageDto(["P"])),
         ["GetFiles"] = ((api, ct) => api.GetFilesAsync(Id, ct), "GET", $"/api/v1/projects/{Id}/files", Array.Empty<StoredFileDto>()),
         ["UploadFile"] = ((api, ct) => api.UploadFileAsync(Id, "notes.md", new MemoryStream("# Hi"u8.ToArray()), ct), "POST", $"/api/v1/projects/{Id}/files", new StoredFileDto(FileId, "notes.md", 4, Time)),
         ["DeleteFile"] = ((api, ct) => api.DeleteFileAsync(Id, FileId, ct), "DELETE", $"/api/v1/projects/{Id}/files/{FileId}", null),
@@ -83,6 +90,30 @@ public sealed class FlowchemyApiTests : IDisposable
         await CreateApi("token-1").CreateProjectAsync(new ProjectInputDto("Hello", "First"), Token);
 
         Assert.Equal("{\"name\":\"Hello\",\"description\":\"First\",\"category\":null}", Assert.Single(_handler.Requests).Body);
+    }
+
+    [Fact]
+    public async Task CreateVariable_Input_IsSentWithTheKindAsText()
+    {
+        _handler.Respond = _ => RecordingHandler.Json(Variable());
+
+        await CreateApi("token-1").CreateVariableAsync(new VariableInputDto("Audience", VariableKind.Runtime, null), Token);
+
+        Assert.Equal("{\"name\":\"Audience\",\"kind\":\"runtime\",\"value\":null}", Assert.Single(_handler.Requests).Body);
+    }
+
+    [Fact]
+    public async Task GetVariables_Answer_IsReadWithKindAndType()
+    {
+        _handler.Respond = _ => RecordingHandler.Text(
+            "{\"items\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"name\":\"On\",\"kind\":\"static\",\"value\":\"true\",\"type\":\"yesNo\"," +
+            "\"createdAt\":\"2026-11-01T09:30:00Z\",\"updatedAt\":\"2026-11-01T09:30:00Z\"}],\"total\":1,\"page\":1,\"pageSize\":6}",
+            HttpStatusCode.OK);
+
+        var page = await CreateApi("token-1").GetVariablesAsync(null, 1, 6, Token);
+
+        var variable = Assert.Single(page.Items);
+        Assert.Equal((VariableKind.Static, VariableType.YesNo), (variable.Kind, variable.Type));
     }
 
     [Fact]
@@ -218,6 +249,10 @@ public sealed class FlowchemyApiTests : IDisposable
     private static ProjectDto Project() => new(Id, "N", null, Time, Time, []);
 
     private static ProjectPageDto Page() => new([Project()], 1, 1, 6);
+
+    private static VariableDto Variable() => new(Id, "N", VariableKind.Static, "1", VariableType.Number, Time, Time);
+
+    private static VariablePageDto VariablePage() => new([Variable()], 1, 1, 6);
 
     private static CredentialDto Credential() => new(Id, "Echo", "echo", new Dictionary<string, string>(), false, true, Time);
 

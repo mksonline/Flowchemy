@@ -17,7 +17,7 @@ public static class AppSections
         new("marketplace", "Marketplace", Icons.Material.Filled.Storefront, "Starter templates and your own, saved from a project with Save as template. Use one to start a new project.", "M9"),
         new("tools", "Tools", Icons.Material.Filled.Build, "Your own PowerShell and Python scripts, run by the Run Tool widget with time and output limits. Off until the administrator turns them on.", "M8"),
         new("credentials", "Credentials", Icons.Material.Filled.Key, "Connections to model servers. Widgets refer to them by name. Secrets are encrypted on the server and never shown again."),
-        new("variables", "Variables", Icons.Material.Filled.DataObject, "Workspace values such as a name or a number, used in any widget's text as {{var.Name}}.", "M7"),
+        new("variables", "Variables", Icons.Material.Filled.DataObject, "Workspace values used in any widget's text as $var:Name: static ones you type, runtime ones a run sets."),
         new("api-keys", "API Keys", Icons.Material.Filled.VpnKey, "Secrets that tools and widgets use by name, as {{key.Name}}. Encrypted on the server and never shown again after saving.", "M7"),
         new("document-stores", "Document Stores", Icons.Material.Filled.FolderCopy, "Shared sources of documents (a local folder, uploaded files, Google Drive or OneDrive) that Document Loader can read.", "M8"),
     ];

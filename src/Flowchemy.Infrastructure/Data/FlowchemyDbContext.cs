@@ -35,6 +35,9 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
     /// <summary>The current workspace's credentials.</summary>
     public DbSet<Credential> Credentials => Set<Credential>();
 
+    /// <summary>The workspace's variables (R1.38).</summary>
+    public DbSet<Variable> Variables => Set<Variable>();
+
     /// <summary>The current workspace's uploaded files.</summary>
     public DbSet<StoredFile> Files => Set<StoredFile>();
 
@@ -112,6 +115,17 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
             credential.Property(row => row.Name).HasMaxLength(Credential.MaxNameLength);
             credential.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
             credential.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Variable>(variable =>
+        {
+            variable.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+
+            // NOCASE compares ASCII without case, and names are ASCII, so Audience and audience can't both exist.
+            variable.Property(row => row.Name).HasMaxLength(Variable.MaxNameLength).UseCollation("NOCASE");
+            variable.Property(row => row.Value).HasMaxLength(Variable.MaxValueLength);
+            variable.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
+            variable.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<StoredFile>(file =>

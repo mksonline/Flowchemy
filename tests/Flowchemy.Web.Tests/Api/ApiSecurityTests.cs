@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowchemy.Web.Tests.Api;
 
@@ -29,6 +31,12 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "PUT", $"/api/v1/credentials/{Missing}" },
         { "DELETE", $"/api/v1/credentials/{Missing}" },
         { "POST", $"/api/v1/credentials/{Missing}/test" },
+        { "GET", "/api/v1/variables" },
+        { "POST", "/api/v1/variables" },
+        { "GET", $"/api/v1/variables/{Missing}" },
+        { "PUT", $"/api/v1/variables/{Missing}" },
+        { "DELETE", $"/api/v1/variables/{Missing}" },
+        { "GET", $"/api/v1/variables/{Missing}/usage" },
         { "GET", "/api/v1/limits" },
         { "GET", "/api/v1/preferences" },
         { "PUT", "/api/v1/preferences" },
@@ -98,6 +106,70 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/credentials/{id}", ct)).StatusCode);
         Assert.Empty((await other.GetFromJsonAsync<JsonElement[]>("api/v1/credentials", ct))!);
         Assert.Single((await owner.GetFromJsonAsync<JsonElement[]>("api/v1/credentials", ct))!);
+    }
+
+    [Fact]
+    public async Task Variables_OfAnotherWorkspace_Are404AndUnlisted()
+    {
+        var owner = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await owner.PostAsJsonAsync("api/v1/variables", new { name = "Audience", kind = "static", value = "World" }, ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/variables/{id}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/variables/{id}/usage", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"api/v1/variables/{id}", new { name = "Stolen", kind = "static", value = "x" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/variables/{id}", ct)).StatusCode);
+        Assert.Equal(0, (await other.GetFromJsonAsync<JsonElement>("api/v1/variables", ct)).GetProperty("total").GetInt32());
+        var mine = await owner.GetFromJsonAsync<JsonElement>($"api/v1/variables/{id}", ct);
+        Assert.Equal(("Audience", "World"), (mine.GetProperty("name").GetString(), mine.GetProperty("value").GetString()));
+    }
+
+    [Fact]
+    public async Task VariableUsage_SkipsAnotherWorkspacesProjects()
+    {
+        var owner = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await owner.PostAsJsonAsync("api/v1/variables", new { name = "Audience", kind = "static", value = "World" }, ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        var bobsProject = await FlowchemyAppFactory.CreateProjectAsync(other, "Bob's project");
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Data.FlowchemyDbContext>();
+            var workflow = await db.Workflows.IgnoreQueryFilters().SingleAsync(row => row.ProjectId == bobsProject, ct);
+            workflow.Document = "{\"nodes\":[{\"properties\":{\"text\":\"$var:Audience\"}}]}";
+            await db.SaveChangesAsync(ct);
+        }
+
+        var usage = await owner.GetFromJsonAsync<JsonElement>($"api/v1/variables/{id}/usage", ct);
+
+        Assert.Equal(0, usage.GetProperty("projects").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("POST", "api/v1/variables")]
+    [InlineData("PUT", "api/v1/variables/{0}")]
+    [InlineData("DELETE", "api/v1/variables/{0}")]
+    public async Task VariableWrite_WithoutAntiforgeryToken_Is400AndChangesNothing(string method, string path)
+    {
+        var client = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await client.PostAsJsonAsync("api/v1/variables", new { name = "Audience", kind = "static", value = "World" }, ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        client.DefaultRequestHeaders.Remove(FlowchemyAppFactory.AntiforgeryHeader);
+        using var request = new HttpRequestMessage(new HttpMethod(method), string.Format(System.Globalization.CultureInfo.InvariantCulture, path, id))
+        {
+            Content = JsonContent.Create(new { name = "Forged", kind = "static", value = "x" }),
+        };
+
+        var response = await client.SendAsync(request, ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var list = await client.GetFromJsonAsync<JsonElement>("api/v1/variables", ct);
+        var only = Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.Equal("Audience", only.GetProperty("name").GetString());
     }
 
     [Fact]

@@ -47,6 +47,34 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
         SendAsync(HttpMethod.Delete, $"projects/{id}", cancellationToken);
 
     /// <inheritdoc />
+    public Task<VariablePageDto> GetVariablesAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var path = string.Create(CultureInfo.InvariantCulture, $"variables?page={page}&pageSize={pageSize}");
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            path += "&search=" + Uri.EscapeDataString(search);
+        }
+
+        return SendAsync<VariablePageDto>(HttpMethod.Get, path, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<VariableDto> CreateVariableAsync(VariableInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<VariableDto>(HttpMethod.Post, "variables", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<VariableDto> UpdateVariableAsync(Guid id, VariableInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<VariableDto>(HttpMethod.Put, $"variables/{id}", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteVariableAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"variables/{id}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<VariableUsageDto> GetVariableUsageAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<VariableUsageDto>(HttpMethod.Get, $"variables/{id}/usage", null, cancellationToken);
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<StoredFileDto>> GetFilesAsync(Guid projectId, CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<StoredFileDto>>(HttpMethod.Get, $"projects/{projectId}/files", null, cancellationToken);
 

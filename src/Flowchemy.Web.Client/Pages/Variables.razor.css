@@ -1,0 +1,72 @@
+/* The shared header, tiles, rows and pager are styled by ListPage; these rules are the Variables page's own. */
+
+/* The name opens the edit dialog: a button that looks like the tile's title (the Projects tiles' link). */
+.name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--mud-palette-primary);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.tile .name {
+    font-size: 1.25rem;
+    font-weight: 500;
+    line-height: 1.6;
+}
+
+.name:hover,
+.name:focus-visible {
+    text-decoration: underline;
+}
+
+.chips {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* The kind takes the tile's accent: teal for static, orange for runtime. */
+.chips .chip.kind,
+.row .chip.kind {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent-ink);
+}
+
+.runtime,
+.tile ::deep .runtime {
+    font-style: italic;
+}
+
+/* The reference to copy into a widget's text, in the code font. */
+.reference {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--accent-ink);
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: all;
+}
+
+.row .reference {
+    display: block;
+}
+
+/* A long value keeps to one line on a tile; the list view's column wraps it, up to three lines. */
+.row .value {
+    display: -webkit-box;
+    max-width: 360px;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+}
