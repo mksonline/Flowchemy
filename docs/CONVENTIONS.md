@@ -77,6 +77,7 @@ Use these skills when the session lists them. Names vary between plugin versions
 
 ## Git
 - One branch per iteration: `iteration/<N>-<slug>`; merged to `main` by pull request at close; tagged `iteration-<N>`.
+- GitHub through the GitHub CLI (`gh`): pull requests (`gh pr create --base main`), CI runs (`gh pr checks`, `gh run view`) and issues. Git signs in to github.com through `gh` over HTTPS (`gh auth setup-git`), so the command line, TortoiseGit and `gh` share one sign-in and no SSH key is needed. Writes to GitHub (`gh pr create`, `gh pr merge`, `gh release`, `gh api` and the like) ask first, like `git push`; `gh auth token` is denied, so the token never reaches a transcript.
 - Conventional Commits: `feat(widgets): add document loader`, `fix(engine): …`, `refactor: …`, `docs: …`, `test: …`, `chore: …`. At least one commit per milestone.
 - Never commit secrets, local databases or `App_Data`.
 

@@ -33,7 +33,7 @@ Why this shape: whatever is always loaded costs tokens on every message, so only
    …one milestone per session…
 /audit                                architecture + security review of the iteration
 /iteration-close N                    Definition of Done, docs, outcome, index
-git push, open a PR, tag iteration-N
+git push, gh pr create --base main, tag iteration-N
 ```
 Iteration 1 skips `/iteration-new` because its doc already exists: start with `/iteration-run 1`.
 

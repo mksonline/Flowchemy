@@ -41,6 +41,7 @@ scripts/*.cs                  repo tooling as .NET file-based apps: dotnet run s
 - While the app runs it locks `src/Flowchemy.Web/bin`: stop it before `scripts/check.cs`, or build elsewhere with `--artifacts-path <folder>`
 - Migrations: `dotnet tool restore`, then `dotnet tool run dotnet-ef migrations add <Name> --project src/Flowchemy.Infrastructure`
 - Format: `dotnet format Flowchemy.slnx`
+- GitHub: `gh` (pull requests, CI runs, issues). Once per machine: `gh auth login` (HTTPS), then `gh auth setup-git`, so Git and TortoiseGit sign in through `gh`
 
 Keep this section true: when a command changes, update it in the same change.
 
