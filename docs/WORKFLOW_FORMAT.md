@@ -71,6 +71,7 @@ Rules:
 - Ids: lowercase letters, digits and `-`, 1–64 characters. Generated from the label when a widget is added (`llm`, `llm-2`) and editable.
 - A link goes from an output port to an input port; the data types match or have a converter; an input takes one link unless its port allows multiple; no cycles.
 - Property values are plain JSON: string, number, boolean, object or array.
+- Variables are referenced by **name** inside text: `$var:Name` (owner decision Q18, DEC-041). The name runs to the first character that isn't an ASCII letter, digit or `_`, so `"Hello $var:Audience!"` refers to `Audience`. `$var:` is reserved in any case: it always starts a reference, there is no escape, and `$var:` without a valid name after it is an error. The engine fills references in from M7; the file stores them as written, so `formatVersion` stays 1.
 - Credentials are referenced by **name** (`"credential": "Local Ollama"`); files by `{ "id": "…", "name": "sample.md" }`. Exports never contain secret values or run history.
 - Unknown fields are ignored with warning FCH2006, for forward compatibility. Unknown widget properties are FCH3002.
 

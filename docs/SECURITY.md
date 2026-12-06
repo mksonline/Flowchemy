@@ -57,6 +57,7 @@ Please don't open a public issue. Use **Report a vulnerability** on the reposito
 
 ### Secrets
 - Credential secrets are encrypted with Data Protection (purpose `Flowchemy.Credentials.v1`); the key ring lives in `<data>/keys`. The API returns `hasSecret`, never a value; a secret left empty in an edit keeps its saved value, and the browser never receives one.
+- Variables (R1.38, Q18) are not secret: their values are stored in plain text, shown on the Variables page and may go into exports by name. A value can't contain `$var:`, so a variable never refers to another. Secrets belong in API Keys (M7, DEC-031).
 - The key ring isn't encrypted at rest (Flowchemy uses no OS-specific key protection): protect the data folder or volume. Shared or cloud deployments protect the keys with a certificate or Key Vault/KMS.
 - No secrets in committed configuration: use environment variables, or user-secrets in development.
 - Logging uses message templates and ids. Never log credential values, cookies, tokens, prompts or document contents; log sizes and ids instead.
