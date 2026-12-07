@@ -5,6 +5,7 @@ using Flowchemy.Engine;
 using Flowchemy.Infrastructure;
 using Flowchemy.Infrastructure.Accounts;
 using Flowchemy.Infrastructure.Data;
+using Flowchemy.Infrastructure.DocumentStores;
 using Flowchemy.Infrastructure.Mail;
 using Flowchemy.Infrastructure.Network;
 using Flowchemy.Infrastructure.Storage;
@@ -38,6 +39,7 @@ internal static class FlowchemyHost
         services.AddSingleton(limits);
         services.Configure<StorageOptions>(options => options.DataDirectory = dataDirectory);
         services.Configure<NetworkOptions>(configuration.GetSection("Flowchemy:Network"));
+        services.Configure<DocumentStoreOptions>(configuration.GetSection("Flowchemy:DocumentStores"));
 
         // Mail (Q17, DEC-036): an SMTP server from configuration; in Development without one, the mail folder in the
         // data directory. A relative pickup folder is resolved against the data directory, like every other data path.

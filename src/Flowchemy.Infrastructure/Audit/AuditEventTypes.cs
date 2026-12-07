@@ -39,6 +39,18 @@ public static class AuditEventTypes
     /// <summary>An API key was deleted.</summary>
     public const string ApiKeyDeleted = "api-key.deleted";
 
+    /// <summary>A document store was created; the subject is its name.</summary>
+    public const string DocumentStoreCreated = "document-store.created";
+
+    /// <summary>A document store's settings changed; the subject is its name.</summary>
+    public const string DocumentStoreUpdated = "document-store.updated";
+
+    /// <summary>A OneDrive store was connected; the subject is its name, never a token.</summary>
+    public const string DocumentStoreConnected = "document-store.connected";
+
+    /// <summary>A document store was deleted.</summary>
+    public const string DocumentStoreDeleted = "document-store.deleted";
+
     /// <summary>A 6-digit account code was sent; the subject is its purpose, never the code (DEC-037).</summary>
     public const string AccountCodeSent = "account.code-sent";
 

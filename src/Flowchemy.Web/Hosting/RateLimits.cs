@@ -21,6 +21,9 @@ public static class RateLimits
     /// <summary>Workflow runs (Iteration 1 · M5).</summary>
     public const string Runs = "runs";
 
+    /// <summary>Document store Test, OneDrive connections and their callback (R1.40).</summary>
+    public const string DocumentStore = "document-store";
+
     /// <summary>Every policy.</summary>
-    public static IReadOnlyList<string> All { get; } = [SignIn, Setup, CredentialTest, Account, Import, Runs];
+    public static IReadOnlyList<string> All { get; } = [SignIn, Setup, CredentialTest, Account, Import, Runs, DocumentStore];
 }

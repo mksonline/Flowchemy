@@ -5,6 +5,7 @@ using Flowchemy.Infrastructure.Accounts;
 using Flowchemy.Infrastructure.Audit;
 using Flowchemy.Infrastructure.Credentials;
 using Flowchemy.Infrastructure.Data;
+using Flowchemy.Infrastructure.DocumentStores;
 using Flowchemy.Infrastructure.Mail;
 using Flowchemy.Infrastructure.Network;
 using Flowchemy.Infrastructure.Storage;
@@ -43,6 +44,15 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.TryAddSingleton<CredentialVault>();
         services.TryAddSingleton<ApiKeyVault>();
+        services.TryAddSingleton<DocumentStoreVault>();
+        services.AddOptions<DocumentStoreOptions>();
+        services.TryAddSingleton<DocumentStoreRoots>();
+        services.TryAddSingleton<OneDriveSignIns>();
+        services.AddHttpClient<OneDriveClient>(OneDriveClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.TryAddScoped<OneDriveConnector>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<DocumentStoreProvider, FolderStoreProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<DocumentStoreProvider, OneDriveStoreProvider>());
+        services.TryAddScoped<DocumentStoreProviders>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, EchoCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OllamaCredentialKind>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialKind, OpenAICompatibleCredentialKind>());
@@ -83,6 +93,9 @@ public static class InfrastructureServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         var storage = services.GetRequiredService<IOptions<StorageOptions>>().Value;
         Directory.CreateDirectory(storage.FilesDirectory);
+
+        // Checks the administrator's roots at start-up, so a misconfigured one stops the server with its reason.
+        services.GetRequiredService<DocumentStoreRoots>().CreateDefaultFolder();
         await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>().Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
     }

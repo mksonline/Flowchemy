@@ -17,8 +17,9 @@ internal sealed class TestDatabase : IDisposable
         db.Database.Migrate();
     }
 
-    public FlowchemyDbContext CreateContext(Guid? workspaceId) =>
-        new(new DbContextOptionsBuilder<FlowchemyDbContext>().UseSqlite(_connection).Options, new FixedWorkspaceContext(workspaceId));
+    public DbContextOptions<FlowchemyDbContext> Options => new DbContextOptionsBuilder<FlowchemyDbContext>().UseSqlite(_connection).Options;
+
+    public FlowchemyDbContext CreateContext(Guid? workspaceId) => new(Options, new FixedWorkspaceContext(workspaceId));
 
     public Guid AddWorkspace(string name = "Test")
     {

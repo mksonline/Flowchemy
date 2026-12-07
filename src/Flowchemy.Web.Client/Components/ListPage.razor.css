@@ -236,6 +236,13 @@
     gap: 6px;
 }
 
+/* A kind chip takes the tile's accent, such as a variable's static or runtime. */
+.list-page ::deep .chips .chip.kind,
+.list-page ::deep .row .chip.kind {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent-ink);
+}
+
 /* The reference to copy into a widget, such as $var:Audience, in the code font. */
 .list-page ::deep .reference {
     position: relative;

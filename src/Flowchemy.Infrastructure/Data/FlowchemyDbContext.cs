@@ -41,6 +41,9 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
     /// <summary>The API keys of the current workspace (R1.39); their values are encrypted.</summary>
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
 
+    /// <summary>The document stores of the current workspace (R1.40); their tokens are encrypted.</summary>
+    public DbSet<DocumentStore> DocumentStores => Set<DocumentStore>();
+
     /// <summary>The current workspace's uploaded files.</summary>
     public DbSet<StoredFile> Files => Set<StoredFile>();
 
@@ -138,6 +141,21 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
             key.Property(row => row.Description).HasMaxLength(ApiKey.MaxDescriptionLength);
             key.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
             key.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<DocumentStore>(store =>
+        {
+            store.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            store.Property(row => row.Name).HasMaxLength(DocumentStore.MaxNameLength).UseCollation("NOCASE");
+            store.Property(row => row.Description).HasMaxLength(DocumentStore.MaxDescriptionLength);
+            store.Property(row => row.Kind).HasConversion<string>().HasMaxLength(16);
+            store.Property(row => row.Root).HasMaxLength(global::Flowchemy.Infrastructure.DocumentStores.DocumentStoreRoots.MaxNameLength);
+            store.Property(row => row.Folder).HasMaxLength(global::Flowchemy.Infrastructure.DocumentStores.StorePaths.MaxLength);
+            store.Property(row => row.FileTypes).HasMaxLength(DocumentStore.MaxFileTypesLength);
+            store.Property(row => row.Account).HasMaxLength(DocumentStore.MaxAccountLength);
+            store.Ignore(row => row.FileTypeList);
+            store.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
+            store.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<StoredFile>(file =>

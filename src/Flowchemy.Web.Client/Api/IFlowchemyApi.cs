@@ -102,6 +102,57 @@ public interface IFlowchemyApi
     /// <returns>The projects' names.</returns>
     Task<UsageDto> GetApiKeyUsageAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>What the server offers for document stores: its roots, OneDrive and the limits.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The setup.</returns>
+    Task<DocumentStoreSetupDto> GetDocumentStoreSetupAsync(CancellationToken cancellationToken);
+
+    /// <summary>Lists the workspace's document stores a page at a time, by name.</summary>
+    /// <param name="search">Text the name, description or location contains, or <see langword="null"/> for every store.</param>
+    /// <param name="page">The page, counted from 1.</param>
+    /// <param name="pageSize">Stores per page, 1 to 100.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The page: the last one when <paramref name="page"/> is past the end.</returns>
+    Task<DocumentStorePageDto> GetDocumentStoresAsync(string? search, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>Creates a document store.</summary>
+    /// <param name="input">Its settings.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The created store.</returns>
+    Task<DocumentStoreDto> CreateDocumentStoreAsync(DocumentStoreInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Changes a document store's settings; its kind stays.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="input">The new settings.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The changed store.</returns>
+    Task<DocumentStoreDto> UpdateDocumentStoreAsync(Guid id, DocumentStoreInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a document store; its files stay where they are.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is gone.</returns>
+    Task DeleteDocumentStoreAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Finds the projects whose saved workflows refer to a document store.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The projects' names.</returns>
+    Task<UsageDto> GetDocumentStoreUsageAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Lists a folder of a store.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="path">The folder inside the store; empty for its own folder.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The folder's entries.</returns>
+    Task<StoreBrowseDto> BrowseDocumentStoreAsync(Guid id, string? path, CancellationToken cancellationToken);
+
+    /// <summary>Checks that a store works as set up.</summary>
+    /// <param name="id">The store id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What the check found.</returns>
+    Task<StoreTestDto> TestDocumentStoreAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>Lists a project's files, newest first.</summary>
     /// <param name="projectId">The project id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

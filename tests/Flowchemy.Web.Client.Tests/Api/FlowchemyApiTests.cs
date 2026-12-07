@@ -32,6 +32,16 @@ public sealed class FlowchemyApiTests : IDisposable
         ["UpdateApiKey"] = ((api, ct) => api.UpdateApiKeyAsync(Id, new ApiKeyUpdateDto("D", null), ct), "PUT", $"/api/v1/api-keys/{Id}", ApiKey()),
         ["DeleteApiKey"] = ((api, ct) => api.DeleteApiKeyAsync(Id, ct), "DELETE", $"/api/v1/api-keys/{Id}", null),
         ["GetApiKeyUsage"] = ((api, ct) => api.GetApiKeyUsageAsync(Id, ct), "GET", $"/api/v1/api-keys/{Id}/usage", new UsageDto(["P"])),
+        ["GetDocumentStoreSetup"] = ((api, ct) => api.GetDocumentStoreSetupAsync(ct), "GET", "/api/v1/document-stores/setup", new DocumentStoreSetupDto([new StoreRootDto("Documents", false)], false, 1, [".md"])),
+        ["GetDocumentStores"] = ((api, ct) => api.GetDocumentStoresAsync(null, 1, 6, ct), "GET", "/api/v1/document-stores?page=1&pageSize=6", StorePage()),
+        ["GetDocumentStoresSearch"] = ((api, ct) => api.GetDocumentStoresAsync("a b&c", 2, 12, ct), "GET", "/api/v1/document-stores?page=2&pageSize=12&search=a%20b%26c", StorePage()),
+        ["CreateDocumentStore"] = ((api, ct) => api.CreateDocumentStoreAsync(StoreInput(), ct), "POST", "/api/v1/document-stores", Store()),
+        ["UpdateDocumentStore"] = ((api, ct) => api.UpdateDocumentStoreAsync(Id, StoreInput(), ct), "PUT", $"/api/v1/document-stores/{Id}", Store()),
+        ["DeleteDocumentStore"] = ((api, ct) => api.DeleteDocumentStoreAsync(Id, ct), "DELETE", $"/api/v1/document-stores/{Id}", null),
+        ["GetDocumentStoreUsage"] = ((api, ct) => api.GetDocumentStoreUsageAsync(Id, ct), "GET", $"/api/v1/document-stores/{Id}/usage", new UsageDto(["P"])),
+        ["BrowseDocumentStore"] = ((api, ct) => api.BrowseDocumentStoreAsync(Id, null, ct), "GET", $"/api/v1/document-stores/{Id}/browse", new StoreBrowseDto("", [])),
+        ["BrowseDocumentStoreFolder"] = ((api, ct) => api.BrowseDocumentStoreAsync(Id, "a b/c", ct), "GET", $"/api/v1/document-stores/{Id}/browse?path=a%20b%2Fc", new StoreBrowseDto("a b/c", [])),
+        ["TestDocumentStore"] = ((api, ct) => api.TestDocumentStoreAsync(Id, ct), "POST", $"/api/v1/document-stores/{Id}/test", new StoreTestDto(true, "ok")),
         ["GetFiles"] = ((api, ct) => api.GetFilesAsync(Id, ct), "GET", $"/api/v1/projects/{Id}/files", Array.Empty<StoredFileDto>()),
         ["UploadFile"] = ((api, ct) => api.UploadFileAsync(Id, "notes.md", new MemoryStream("# Hi"u8.ToArray()), ct), "POST", $"/api/v1/projects/{Id}/files", new StoredFileDto(FileId, "notes.md", 4, Time)),
         ["DeleteFile"] = ((api, ct) => api.DeleteFileAsync(Id, FileId, ct), "DELETE", $"/api/v1/projects/{Id}/files/{FileId}", null),
@@ -263,6 +273,12 @@ public sealed class FlowchemyApiTests : IDisposable
     private static ApiKeyDto ApiKey() => new(Id, "N", null, Time, Time, Time);
 
     private static ApiKeyPageDto ApiKeyPage() => new([ApiKey()], 1, 1, 6);
+
+    private static DocumentStoreInputDto StoreInput() => new("N", null, DocumentStoreKind.Local, "Documents", "", false, false, null);
+
+    private static DocumentStoreDto Store() => new(Id, "N", null, DocumentStoreKind.Local, "Documents", "", false, false, [".md"], null, null, Time, Time);
+
+    private static DocumentStorePageDto StorePage() => new([Store()], 1, 1, 6);
 
     private static CredentialDto Credential() => new(Id, "Echo", "echo", new Dictionary<string, string>(), false, true, Time);
 

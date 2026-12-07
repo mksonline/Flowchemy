@@ -2,14 +2,15 @@ namespace Flowchemy.Core.References;
 
 /// <summary>
 /// A reserved sign that refers to a workspace resource by name in text: <see cref="Variable"/> (<c>$var:</c>, owner
-/// decision Q18) and <see cref="ApiKey"/> (<c>$api:</c>, Q19), as in <c>Hello $var:Audience!</c>. The name runs to the
+/// decision Q18), <see cref="ApiKey"/> (<c>$api:</c>, Q19) and <see cref="Store"/> (<c>$store:</c>, Q20), as in
+/// <c>Hello $var:Audience!</c>. The name runs to the
 /// first character that can't be part of a name (<see cref="ReferenceNames"/>). A sign is reserved, whatever its case:
 /// it always starts a reference, there is no escape, and a sign without a valid name after it is an
 /// <see cref="ReferenceTokenKind.Invalid"/> reference, never plain text.
 /// </summary>
 /// <remarks>
 /// One parser for the browser (the resource pages), the server (where a resource is used) and, from M7, the engine that
-/// fills references in, so the syntax can't drift (DEC-041, DEC-042). The set of signs is closed: each is reserved in
+/// fills references in, so the syntax can't drift (DEC-041, DEC-042, DEC-043). The set of signs is closed: each is reserved in
 /// every text, so a new one is a Core change.
 /// </remarks>
 public sealed class ReferenceSyntax
@@ -26,8 +27,14 @@ public sealed class ReferenceSyntax
     /// <summary>API key references, <c>$api:Name</c> (R1.39, Q19), allowed only where a widget sends the value to a server.</summary>
     public static ReferenceSyntax ApiKey { get; } = new("$api:", "API key");
 
+    /// <summary>
+    /// Document store references, <c>$store:Name</c> (R1.40, Q20), written in a widget's store field; the path of a file
+    /// inside the store goes in a field of its own.
+    /// </summary>
+    public static ReferenceSyntax Store { get; } = new("$store:", "document store");
+
     /// <summary>Every reserved sign.</summary>
-    public static IReadOnlyList<ReferenceSyntax> All { get; } = [Variable, ApiKey];
+    public static IReadOnlyList<ReferenceSyntax> All { get; } = [Variable, ApiKey, Store];
 
     /// <summary>The sign that starts a reference, such as <c>$var:</c>.</summary>
     public string Prefix { get; }

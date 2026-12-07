@@ -169,6 +169,19 @@ public sealed class ReferenceSyntaxTests
     }
 
     [Fact]
+    public void Store_EndsTheNameAtTheFirstOtherCharacter()
+    {
+        var tokens = ReferenceSyntax.Store.Tokenize("$store:Docs/2026/offer.md");
+
+        Assert.Equal(
+            [
+                new ReferenceToken(ReferenceTokenKind.Reference, 0, 11, "Docs"),
+                new ReferenceToken(ReferenceTokenKind.Text, 11, 14, null),
+            ],
+            tokens);
+    }
+
+    [Fact]
     public void Syntaxes_SeeOnlyTheirOwnSign()
     {
         const string text = "$var:Audience $api:Key";
@@ -183,6 +196,7 @@ public sealed class ReferenceSyntaxTests
     [InlineData("a $VAR:x", "$var:")]
     [InlineData("a $Api:x", "$api:")]
     [InlineData("$api:x $var:y", "$var:")]
+    [InlineData("in $STORE:Docs", "$store:")]
     public void FindAny_GivesTheFirstSignInTheOrderOfAll(string text, string? expected)
     {
         Assert.Equal(expected, ReferenceSyntax.FindAny(text)?.Prefix);
@@ -192,7 +206,7 @@ public sealed class ReferenceSyntaxTests
     public void All_HasBothSignsWithTheirWords()
     {
         Assert.Equal(
-            [("$var:", "variable"), ("$api:", "API key")],
+            [("$var:", "variable"), ("$api:", "API key"), ("$store:", "document store")],
             ReferenceSyntax.All.Select(syntax => (syntax.Prefix, syntax.Resource)));
     }
 

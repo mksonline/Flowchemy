@@ -1,13 +1,6 @@
 /* The shared header, tiles, rows, pager, name buttons, chips and references are styled by ListPage; these rules are the
    Variables page's own. */
 
-/* The kind takes the tile's accent: teal for static, orange for runtime. */
-.chips .chip.kind,
-.row .chip.kind {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-    color: var(--accent-ink);
-}
-
 .runtime,
 .tile ::deep .runtime {
     font-style: italic;

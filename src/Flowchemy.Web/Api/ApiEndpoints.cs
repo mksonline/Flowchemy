@@ -27,9 +27,11 @@ internal static class ApiEndpoints
         api.MapCredentialEndpoints();
         api.MapVariableEndpoints();
         api.MapApiKeyEndpoints();
+        api.MapDocumentStoreEndpoints();
         api.MapLimitsEndpoints();
         api.MapPreferencesEndpoints();
         api.MapAccountApiEndpoints();
+        app.MapOneDriveCallback();
     }
 
     /// <summary>Maps sign-out: a form post with its antiforgery token.</summary>

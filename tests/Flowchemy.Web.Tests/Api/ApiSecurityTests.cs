@@ -43,6 +43,16 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         { "PUT", $"/api/v1/api-keys/{Missing}" },
         { "DELETE", $"/api/v1/api-keys/{Missing}" },
         { "GET", $"/api/v1/api-keys/{Missing}/usage" },
+        { "GET", "/api/v1/document-stores/setup" },
+        { "GET", "/api/v1/document-stores" },
+        { "POST", "/api/v1/document-stores" },
+        { "GET", $"/api/v1/document-stores/{Missing}" },
+        { "PUT", $"/api/v1/document-stores/{Missing}" },
+        { "DELETE", $"/api/v1/document-stores/{Missing}" },
+        { "GET", $"/api/v1/document-stores/{Missing}/usage" },
+        { "GET", $"/api/v1/document-stores/{Missing}/browse" },
+        { "POST", $"/api/v1/document-stores/{Missing}/test" },
+        { "GET", $"/api/v1/document-stores/{Missing}/connect" },
         { "GET", "/api/v1/limits" },
         { "GET", "/api/v1/preferences" },
         { "PUT", "/api/v1/preferences" },
@@ -247,6 +257,54 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         await using var scope = _factory.Services.CreateAsyncScope();
         var row = await scope.ServiceProvider.GetRequiredService<Infrastructure.Data.FlowchemyDbContext>().ApiKeys.IgnoreQueryFilters().SingleAsync(ct);
         Assert.Equal("sk-ada", scope.ServiceProvider.GetRequiredService<Infrastructure.Vaults.ApiKeyVault>().Unprotect(row.ProtectedValue));
+    }
+
+    [Fact]
+    public async Task DocumentStores_OfAnotherWorkspace_Are404UnlistedAndUnchanged()
+    {
+        var owner = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await owner.PostAsJsonAsync("api/v1/document-stores", new { name = "Docs", description = "Ada's", kind = "local", root = "Documents" }, ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
+        foreach (var path in new[] { "", "/usage", "/browse", "/connect" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/document-stores/{id}{path}", ct)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"api/v1/document-stores/{id}/test", null, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"api/v1/document-stores/{id}", new { name = "Stolen", kind = "local", root = "Documents" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/document-stores/{id}", ct)).StatusCode);
+        Assert.Equal(0, (await other.GetFromJsonAsync<JsonElement>("api/v1/document-stores", ct)).GetProperty("total").GetInt32());
+        Assert.Equal(HttpStatusCode.Created, (await other.PostAsJsonAsync("api/v1/document-stores", new { name = "Docs", kind = "local", root = "Documents" }, ct)).StatusCode);
+        var mine = await owner.GetFromJsonAsync<JsonElement>($"api/v1/document-stores/{id}", ct);
+        Assert.Equal(("Docs", "Ada's"), (mine.GetProperty("name").GetString(), mine.GetProperty("description").GetString()));
+    }
+
+    [Theory]
+    [InlineData("POST", "api/v1/document-stores")]
+    [InlineData("PUT", "api/v1/document-stores/{0}")]
+    [InlineData("DELETE", "api/v1/document-stores/{0}")]
+    [InlineData("POST", "api/v1/document-stores/{0}/test")]
+    public async Task DocumentStoreWrite_WithoutAntiforgeryToken_Is400AndChangesNothing(string method, string path)
+    {
+        var client = await _factory.SignedInClientAsync("ada@flowchemy.test");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await client.PostAsJsonAsync("api/v1/document-stores", new { name = "Docs", description = "Original", kind = "local", root = "Documents" }, ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        client.DefaultRequestHeaders.Remove(FlowchemyAppFactory.AntiforgeryHeader);
+        using var request = new HttpRequestMessage(new HttpMethod(method), string.Format(System.Globalization.CultureInfo.InvariantCulture, path, id))
+        {
+            Content = JsonContent.Create(new { name = "Forged", description = "Forged", kind = "local", root = "Documents" }),
+        };
+
+        var response = await client.SendAsync(request, ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var list = await client.GetFromJsonAsync<JsonElement>("api/v1/document-stores", ct);
+        var only = Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.Equal(("Docs", "Original"), (only.GetProperty("name").GetString(), only.GetProperty("description").GetString()));
     }
 
     [Fact]

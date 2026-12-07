@@ -19,7 +19,7 @@ public static class AppSections
         new("credentials", "Credentials", Icons.Material.Filled.Key, "Connections to model servers. Widgets refer to them by name. Secrets are encrypted on the server and never shown again."),
         new("variables", "Variables", Icons.Material.Filled.DataObject, "Workspace values used in any widget's text as $var:Name: static ones you type, runtime ones a run sets."),
         new("api-keys", "API Keys", Icons.Material.Filled.VpnKey, "Secrets used by name as $api:Name in the widget fields that send them to a server. Encrypted on the server and never shown again."),
-        new("document-stores", "Document Stores", Icons.Material.Filled.FolderCopy, "Shared sources of documents (a local folder, uploaded files, Google Drive or OneDrive) that Document Loader can read.", "M8"),
+        new("document-stores", "Document Stores", Icons.Material.Filled.FolderCopy, "Folders on this server, on network shares or in OneDrive that widgets read from, or add to, as $store:Name."),
     ];
 
     /// <summary>Finds the section of a page address.</summary>

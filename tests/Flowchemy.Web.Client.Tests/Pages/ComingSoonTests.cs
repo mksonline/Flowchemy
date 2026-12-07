@@ -85,6 +85,6 @@ public sealed class ComingSoonTests : ClientTestContext
             .Cast<Microsoft.AspNetCore.Components.RouteAttribute>().Select(route => route.Template.TrimStart('/'));
 
         Assert.Equal(LaterSections.Select(row => row.Data).Order(), routes.Order());
-        Assert.Equal(5, routes.Count());
+        Assert.Equal(4, routes.Count());
     }
 }

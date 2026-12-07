@@ -103,6 +103,50 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
         SendAsync<UsageDto>(HttpMethod.Get, $"api-keys/{id}/usage", null, cancellationToken);
 
     /// <inheritdoc />
+    public Task<DocumentStoreSetupDto> GetDocumentStoreSetupAsync(CancellationToken cancellationToken) =>
+        SendAsync<DocumentStoreSetupDto>(HttpMethod.Get, "document-stores/setup", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<DocumentStorePageDto> GetDocumentStoresAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var path = string.Create(CultureInfo.InvariantCulture, $"document-stores?page={page}&pageSize={pageSize}");
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            path += "&search=" + Uri.EscapeDataString(search);
+        }
+
+        return SendAsync<DocumentStorePageDto>(HttpMethod.Get, path, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<DocumentStoreDto> CreateDocumentStoreAsync(DocumentStoreInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<DocumentStoreDto>(HttpMethod.Post, "document-stores", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<DocumentStoreDto> UpdateDocumentStoreAsync(Guid id, DocumentStoreInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<DocumentStoreDto>(HttpMethod.Put, $"document-stores/{id}", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteDocumentStoreAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"document-stores/{id}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<UsageDto> GetDocumentStoreUsageAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<UsageDto>(HttpMethod.Get, $"document-stores/{id}/usage", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<StoreBrowseDto> BrowseDocumentStoreAsync(Guid id, string? path, CancellationToken cancellationToken) =>
+        SendAsync<StoreBrowseDto>(
+            HttpMethod.Get,
+            string.IsNullOrEmpty(path) ? $"document-stores/{id}/browse" : $"document-stores/{id}/browse?path={Uri.EscapeDataString(path)}",
+            null,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public Task<StoreTestDto> TestDocumentStoreAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<StoreTestDto>(HttpMethod.Post, $"document-stores/{id}/test", null, cancellationToken);
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<StoredFileDto>> GetFilesAsync(Guid projectId, CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<StoredFileDto>>(HttpMethod.Get, $"projects/{projectId}/files", null, cancellationToken);
 

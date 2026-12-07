@@ -49,6 +49,12 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
     /// <summary>Every message the server logged.</summary>
     public ConcurrentQueue<string> Logs { get; } = new();
 
+    /// <summary>Whether the OneDrive app is configured, against a fake authority that is never called.</summary>
+    public bool OneDriveConfigured { get; init; }
+
+    /// <summary>The default document store root, <c>&lt;data&gt;/documents</c>.</summary>
+    public string DocumentsDirectory => Path.Join(_dataDirectory, "documents");
+
     /// <summary>The mail the server sent, recorded instead of sent; on by default.</summary>
     public RecordingMailSender Mail { get; } = new();
 
@@ -147,6 +153,13 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Flowchemy:Network:AllowPrivateNetworks", AllowPrivateNetworks ? "true" : "false");
         builder.UseSetting("Flowchemy:Limits:SensitiveRequestsPerMinute", SensitiveRequestsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Flowchemy:Limits:UploadBytes", UploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (OneDriveConfigured)
+        {
+            builder.UseSetting("Flowchemy:DocumentStores:OneDrive:ClientId", "test-client");
+            builder.UseSetting("Flowchemy:DocumentStores:OneDrive:ClientSecret", "test-client-secret");
+            builder.UseSetting("Flowchemy:DocumentStores:OneDrive:AuthorityHost", "https://login.test/");
+        }
+
         builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(new CapturingLoggerProvider(Logs)));
         builder.ConfigureTestServices(services =>
         {

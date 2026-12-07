@@ -33,6 +33,22 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <summary>The projects that use each API key, by key id.</summary>
     public Dictionary<Guid, IReadOnlyList<string>> ApiKeyUsage { get; } = [];
 
+    /// <summary>The workspace's document stores.</summary>
+    public List<DocumentStoreDto> DocumentStores { get; } = [];
+
+    /// <summary>The projects that use each store, by store id.</summary>
+    public Dictionary<Guid, IReadOnlyList<string>> DocumentStoreUsage { get; } = [];
+
+    /// <summary>What the server offers for stores: a local root named Documents, a network root and OneDrive.</summary>
+    public DocumentStoreSetupDto DocumentStoreSetup { get; set; } =
+        new([new StoreRootDto("Documents", false), new StoreRootDto("Team share", true)], true, 20 * 1024 * 1024, [".md", ".txt"]);
+
+    /// <summary>What Browse answers, by store id and folder; a missing entry is an empty folder.</summary>
+    public Dictionary<(Guid Store, string Path), IReadOnlyList<StoreEntryDto>> StoreFolders { get; } = [];
+
+    /// <summary>What Test answers.</summary>
+    public StoreTestDto StoreTest { get; set; } = new(true, "The folder can be read.");
+
     /// <summary>The files per project.</summary>
     public Dictionary<Guid, List<StoredFileDto>> Files { get; } = [];
 
@@ -100,6 +116,18 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     /// <param name="total">The number of matches on all pages; the item count when not given.</param>
     /// <returns>The first page, of 6.</returns>
     public static ProjectPageDto PageOf(IReadOnlyList<ProjectDto> items, int? total = null) => new(items, total ?? items.Count, 1, 6);
+
+    /// <summary>Adds a document store as if the server had stored it.</summary>
+    /// <param name="name">The store's name.</param>
+    /// <param name="kind">Its kind.</param>
+    /// <param name="folder">Its folder.</param>
+    /// <returns>The store.</returns>
+    public DocumentStoreDto AddDocumentStore(string name, DocumentStoreKind kind = DocumentStoreKind.Local, string folder = "")
+    {
+        var store = ToStore(NextId(), new DocumentStoreInputDto(name, null, kind, kind == DocumentStoreKind.Local ? "Documents" : kind == DocumentStoreKind.Network ? "Team share" : null, folder, false, false, null), null);
+        DocumentStores.Add(store);
+        return store;
+    }
 
     /// <summary>Adds an API key as if the server had stored it.</summary>
     /// <param name="name">The key's name.</param>
@@ -307,6 +335,85 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
     }
 
     /// <inheritdoc />
+    public Task<DocumentStoreSetupDto> GetDocumentStoreSetupAsync(CancellationToken cancellationToken)
+    {
+        Record("GetDocumentStoreSetup", cancellationToken);
+        return Task.FromResult(DocumentStoreSetup);
+    }
+
+    /// <inheritdoc />
+    public Task<DocumentStorePageDto> GetDocumentStoresAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        Record($"GetDocumentStores {search}|{page}|{pageSize}", cancellationToken);
+        var matches = DocumentStores
+            .Where(store => string.IsNullOrWhiteSpace(search)
+                || store.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || store.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) == true
+                || store.Folder.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var served = Math.Min(page, Math.Max(1, (matches.Count + pageSize - 1) / pageSize));
+        return Task.FromResult(new DocumentStorePageDto([.. matches.Skip((served - 1) * pageSize).Take(pageSize)], matches.Count, served, pageSize));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Refuses a name in use, ignoring case, with the server's field problem.</remarks>
+    public Task<DocumentStoreDto> CreateDocumentStoreAsync(DocumentStoreInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"CreateDocumentStore {Describe(input)}", cancellationToken);
+        CheckStoreName(input.Name, null);
+        var store = ToStore(NextId(), input, null);
+        DocumentStores.Add(store);
+        return Task.FromResult(store);
+    }
+
+    /// <inheritdoc />
+    public Task<DocumentStoreDto> UpdateDocumentStoreAsync(Guid id, DocumentStoreInputDto input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        Record($"UpdateDocumentStore {id}|{Describe(input)}", cancellationToken);
+        var index = DocumentStores.FindIndex(store => store.Id == id);
+        if (index < 0)
+        {
+            throw NotFound();
+        }
+
+        CheckStoreName(input.Name, id);
+        DocumentStores[index] = ToStore(id, input, DocumentStores[index]);
+        return Task.FromResult(DocumentStores[index]);
+    }
+
+    /// <inheritdoc />
+    public Task DeleteDocumentStoreAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"DeleteDocumentStore {id}", cancellationToken);
+        DocumentStores.RemoveAll(store => store.Id == id);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<UsageDto> GetDocumentStoreUsageAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"GetDocumentStoreUsage {id}", cancellationToken);
+        return Task.FromResult(new UsageDto(DocumentStoreUsage.TryGetValue(id, out var projects) ? projects : []));
+    }
+
+    /// <inheritdoc />
+    public Task<StoreBrowseDto> BrowseDocumentStoreAsync(Guid id, string? path, CancellationToken cancellationToken)
+    {
+        Record($"BrowseDocumentStore {id}|{path}", cancellationToken);
+        var folder = path ?? string.Empty;
+        return Task.FromResult(new StoreBrowseDto(folder, StoreFolders.TryGetValue((id, folder), out var entries) ? entries : []));
+    }
+
+    /// <inheritdoc />
+    public Task<StoreTestDto> TestDocumentStoreAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Record($"TestDocumentStore {id}", cancellationToken);
+        return Task.FromResult(StoreTest);
+    }
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<StoredFileDto>> GetFilesAsync(Guid projectId, CancellationToken cancellationToken)
     {
         Record($"GetFiles {projectId}", cancellationToken);
@@ -495,6 +602,32 @@ public sealed class FakeFlowchemyApi : IFlowchemyApi
         input.Kind == VariableKind.Static ? global::Flowchemy.Core.Variables.VariableTypes.Infer(input.Value ?? string.Empty) : null,
         Now,
         Now);
+
+    private static string Describe(DocumentStoreInputDto input) =>
+        $"{input.Name}|{input.Description}|{input.Kind}|{input.Root}|{input.Folder}|{input.IncludeSubfolders}|{input.CanAdd}|{string.Join(",", input.FileTypes ?? [])}";
+
+    private static DocumentStoreDto ToStore(Guid id, DocumentStoreInputDto input, DocumentStoreDto? old) => new(
+        id,
+        input.Name,
+        input.Description,
+        input.Kind,
+        input.Root,
+        input.Folder ?? string.Empty,
+        input.IncludeSubfolders,
+        input.CanAdd,
+        input.FileTypes is { Count: > 0 } types ? types : [".md", ".txt"],
+        input.Kind == DocumentStoreKind.OneDrive ? old?.Connected ?? false : null,
+        old?.Account,
+        old?.CreatedAt ?? Now,
+        Now);
+
+    private void CheckStoreName(string name, Guid? id)
+    {
+        if (DocumentStores.Any(store => store.Id != id && string.Equals(store.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ApiException("The document store has problems.", 400, new Dictionary<string, string[]> { ["name"] = [$"A document store named \"{name}\" already exists."] });
+        }
+    }
 
     private void CheckName(string name, Guid? id)
     {
