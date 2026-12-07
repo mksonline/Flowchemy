@@ -103,6 +103,9 @@ public sealed class ProfileTests : ClientTestContext
         var cut = Render<Profile>();
 
         cut.Find("#change-email").Click();
+
+        // The dialog renders asynchronously; on a slow run it isn't there yet right after the click.
+        dialogs.WaitForAssertion(() => Field(dialogs, "new-email"));
         Field(dialogs, "new-email").Input(" new@flowchemy.test ");
         Field(dialogs, "email-password").Input(Password);
         dialogs.Find("#email-send").Click();
