@@ -3,11 +3,43 @@
 Candidate work grouped by theme. `/iteration-new` pulls items from here and marks them "→ Iteration N". The order is a suggestion; the owner decides.
 
 ## Suggested for Iteration 2
-- Document formats: PDF (PdfPig, Apache-2.0) and Word (DocumentFormat.OpenXml, MIT) parsers. Proves "new format = new parser, no widget change".
+- Document formats: PDF (PdfPig, Apache-2.0) and Word (DocumentFormat.OpenXml, MIT) parsers. Proves "new format = new parser, no widget change". → Iteration 1 (M7, R1.56)
 - Canvas productivity: undo/redo, copy/paste, multi-select, duplicate, auto-layout, minimap.
 - Streaming LLM responses into the output panel.
 - Templates gallery: starter workflows (hello world, summarize a document) importable in one click. → Iteration 1 (Marketplace, R1.42)
 - Dynamic ports, e.g. one input per prompt-template variable. Ports that follow a property arrive with Run Tool → Iteration 1 (R1.37); per-variable ports stay here.
+
+## Iterations 2 and 3 from the widget catalog (owner, 2026-12-09)
+The owner's `docs/WIDGET_CATALOG.md` (Q21 in Iteration 1) continues the milestone numbering of Iteration 1. Each milestone is one session and ends in a demo.
+
+| M | Iteration | Goal | Adds | Demo |
+|---|---|---|---|---|
+| M10 | 2 (Data) | Data Source and Chat | Data Source (automatic parsing and chunking; the search index belongs to the store); Embedding Model; a SQLite vector index; Chat with sources; opt-in Memory; Confidential stores only to local assistants | The screenshot's CSV chat rebuilt on generic widgets; chat over a mixed folder, with citations |
+| M11 | 2 (Data) | Data, numbers and Extract | Data Table (SQLite, SQL Server, CSV); Calculate; Extract; Chart; Spreadsheet Writer; the Start, End, If / Else and For Each shapes | Contracts turned into a table with Extract, totals joined with invoices, a chart and an .xlsx; If / Else flags a low margin |
+| M12 | 3 (Creative) | Storyboard, review and documents | Storyboard; Review with partial re-run; Repeat Until; Slide Builder on a template; Document Writer; Deliver to a read-and-add store | Documents become a storyboard behind a Proof Reader gate; one scene is tweaked and only it re-runs; a deck is saved to the store |
+| M13 | 3 (Creative) | Media and the doodle video | Speech; Audio Mixer; a Doodle Renderer that traces PPTX shapes; Video Composer with a user-installed FFmpeg (DEC-053) and the readiness message | Use case 1: the architecture deck from a store becomes a narrated doodle video |
+
+**Already decided:**
+- Chunking is automatic inside Data Source. Document Loader keeps an optional Splitter port in Expert view.
+- FFmpeg is never bundled (DEC-053).
+
+**Open, for those iterations:**
+- Is Storyboard the right single intermediate for all media, or does Slide Builder need a richer Outline type?
+- Which local voice and image models are licensed for the sovereign-AI default (P11)?
+- Does Human Review need approval by several users at first?
+
+**Later (after M10):**
+- Business mode: the Ask layer and the Planner.
+- Recipes.
+- Agent and Tool widgets.
+- The Switch, Parallel, On Error and Wait shapes.
+- Image Generator.
+- Cloud rendering.
+- SharePoint, Azure Blob and S3 store kinds.
+- An out-of-process sandbox and signed packages for community widgets.
+- A community marketplace.
+- Review and approval by several users.
+- Teams and roles.
 
 ## Outputs (the "desired outputs" goal)
 - Markdown/HTML report output with a sanitized preview.
@@ -28,7 +60,7 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
 - More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Anthropic, Google, AWS Bedrock.
 
 ## From the owner's screenshots → Iteration 1 (Q11, R1.36–R1.42)
-Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketplace and Save as template are defined and planned in Iteration 1 (M7–M9). What stays here:
+Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketplace and Save as template are defined and planned in Iteration 1 (M6–M8). What stays here:
 - Sharing templates between installs through an online marketplace.
 - The workflow's `</>` panel: calling a workflow from outside, which needs the public API (see Platform).
 - Agents that pick tools by themselves (see AI).
