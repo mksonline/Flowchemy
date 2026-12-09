@@ -94,6 +94,70 @@ public sealed class OneDriveTests : IDisposable
         Assert.Equal(DocumentStoreError.Unavailable, exception.Error);
     }
 
+    public static TheoryData<string> UnreadableAnswers => new() { "not json", "too large", "breaks off", "too large unannounced" };
+
+    [Theory]
+    [MemberData(nameof(UnreadableAnswers))]
+    public async Task Refresh_UnreadableAnswer_IsUnavailable(string answer)
+    {
+        _microsoft.Respond = (_, _) => Unreadable(answer);
+
+        var exception = await Assert.ThrowsAsync<DocumentStoreException>(() => _microsoft.Client().RefreshAsync("refresh-1", false, Ct));
+
+        Assert.Equal(DocumentStoreError.Unavailable, exception.Error);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnreadableAnswers))]
+    public async Task Connect_UnreadableTokenAnswer_FailsAndStoresNothing(string answer)
+    {
+        _microsoft.Respond = (_, _) => Unreadable(answer);
+        var connector = Connector();
+        var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
+
+        Assert.Equal(OneDriveConnectOutcome.Failed, await connector.CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        await using var db = _database.CreateContext(_workspaceId);
+        Assert.Null((await db.DocumentStores.SingleAsync(Ct)).ProtectedToken);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnreadableAnswers))]
+    public async Task Connect_UnreadableAccountAnswer_ConnectsWithoutTheName(string answer)
+    {
+        _microsoft.Respond = (_, uri) => uri.Contains("/token", StringComparison.Ordinal) ? FakeMicrosoft.Tokens() : Unreadable(answer);
+        var connector = Connector();
+        var state = Query(connector.Begin(AddStore(string.Empty, token: null), null, Redirect, Nonce), "state");
+
+        Assert.Equal(OneDriveConnectOutcome.Connected, await connector.CompleteAsync(state, "code-1", null, Nonce, null, Ct));
+        await using var db = _database.CreateContext(_workspaceId);
+        Assert.Null((await db.DocumentStores.SingleAsync(Ct)).Account);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnreadableAnswers))]
+    public async Task Browse_UnreadableAnswer_IsUnavailable(string answer)
+    {
+        AddStore(string.Empty, token: "refresh-1");
+        _microsoft.Respond = (_, uri) => uri.Contains("/token", StringComparison.Ordinal) ? FakeMicrosoft.Tokens() : Unreadable(answer);
+        await using var db = _database.CreateContext(_workspaceId);
+        var store = await db.DocumentStores.SingleAsync(Ct);
+
+        var exception = await Assert.ThrowsAsync<DocumentStoreException>(() => Provider(db).BrowseAsync(store, null, Ct));
+
+        Assert.Equal(DocumentStoreError.Unavailable, exception.Error);
+    }
+
+    [Fact]
+    public async Task ReadJson_AtTheLimit_IsRead()
+    {
+        var padding = new string(' ', OneDriveClient.MaxJsonBytes - 2);
+        using var response = FakeMicrosoft.Json("{}" + padding);
+
+        using var json = await OneDriveClient.ReadJsonAsync(response, Ct);
+
+        Assert.Equal(System.Text.Json.JsonValueKind.Object, json.RootElement.ValueKind);
+    }
+
     [Fact]
     public async Task Refresh_AppNotConfigured_IsUnavailable()
     {
@@ -482,6 +546,71 @@ public sealed class OneDriveTests : IDisposable
         return store;
     }
 
+    // An answer Flowchemy must refuse: not JSON, larger than the limit (announced or not), or one that breaks off.
+    private static HttpResponseMessage Unreadable(string answer) => answer switch
+    {
+        "not json" => FakeMicrosoft.Json("<html>Sign-in error</html>"),
+        "too large" => FakeMicrosoft.Json("{\"a\":\"" + new string('x', OneDriveClient.MaxJsonBytes) + "\"}"),
+        "too large unannounced" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new EndlessStream()) },
+        _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) },
+    };
+
     private static string Query(Uri uri, string name) =>
         Uri.UnescapeDataString(uri.Query.TrimStart('?').Split('&').Single(part => part.StartsWith(name + "=", StringComparison.Ordinal))[(name.Length + 1)..]);
+
+    // A body of unknown length that never ends.
+    private sealed class EndlessStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Array.Fill(buffer, (byte)' ', offset, count);
+            return count;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    // A body whose connection drops while it is read.
+    private sealed class BrokenStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("The connection dropped.");
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 }

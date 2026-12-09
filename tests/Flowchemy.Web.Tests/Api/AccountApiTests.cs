@@ -169,7 +169,8 @@ public sealed class AccountApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Locked, last.StatusCode);
         Assert.Equal(HttpStatusCode.Locked, (await client.PostAsJsonAsync("api/v1/account/email", new EmailChangeDto(Email, code), Ct)).StatusCode);
         var signIn = await FlowchemyAppFactory.PostFormAsync(_factory.CreateClient(), "/account/login", "login", new() { ["Input.Identifier"] = Email, ["Input.Password"] = Password });
-        Assert.Equal("/account/lockout", signIn.Headers.Location?.AbsolutePath);
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        Assert.Contains("Wrong email, username or password.", await signIn.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 
     [Fact]

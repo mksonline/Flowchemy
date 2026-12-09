@@ -98,12 +98,16 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, projects.StatusCode);
     }
 
-    [Fact]
-    public async Task Setup_AfterAnAccountExists_IsNotFound()
+    [Theory]
+    [InlineData("/setup")]
+    [InlineData("/setup/")]
+    [InlineData("/SETUP")]
+    [InlineData("/Setup//")]
+    public async Task Setup_AfterAnAccountExists_IsNotFound(string path)
     {
         await _factory.AddUserAsync("someone@flowchemy.test", Password);
 
-        var response = await _factory.CreateClient().GetAsync(new Uri("/setup", UriKind.Relative), TestContext.Current.CancellationToken);
+        var response = await _factory.CreateClient().GetAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }

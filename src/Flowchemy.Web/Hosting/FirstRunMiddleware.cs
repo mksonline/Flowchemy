@@ -14,7 +14,8 @@ internal sealed class FirstRunMiddleware(RequestDelegate next, SetupState setup)
     public async Task InvokeAsync(HttpContext context)
     {
         var request = context.Request;
-        var isSetup = request.Path.Equals(AccountPages.SetupPath, StringComparison.OrdinalIgnoreCase);
+        // "/setup/" and "/SETUP" reach the same page, so they are compared without the trailing slash and case.
+        var isSetup = string.Equals(request.Path.Value?.TrimEnd('/'), AccountPages.SetupPath, StringComparison.OrdinalIgnoreCase);
         var complete = await setup.IsCompleteAsync(context.RequestAborted).ConfigureAwait(false);
         if (complete && isSetup)
         {

@@ -164,17 +164,8 @@ public sealed class OneDriveStoreProvider(OneDriveClient client, DocumentStoreVa
         }
     }
 
-    private static async Task<JsonDocument> JsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
-        }
-        catch (JsonException)
-        {
-            throw new DocumentStoreException(DocumentStoreError.Unavailable, "OneDrive gave an answer Flowchemy can't read.");
-        }
-    }
+    private static Task<JsonDocument> JsonAsync(HttpResponseMessage response, CancellationToken cancellationToken) =>
+        OneDriveClient.ReadJsonAsync(response, cancellationToken);
 
     private async Task<string> AccessTokenAsync(DocumentStore store, CancellationToken cancellationToken)
     {

@@ -111,18 +111,41 @@ public sealed class DocumentStoreRoots
         path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)
         || path.StartsWith("//?/", StringComparison.Ordinal) || path.StartsWith("//./", StringComparison.Ordinal);
 
-    private static string Final(string path)
+    // Where a path finally leads: the links of every existing folder on the way are resolved, not just the last
+    // one's, so a link in a parent can't point a root into the data directory. Parts that don't exist yet are kept.
+    private static string Final(string path) => Final(path, depth: 0);
+
+    private static string Final(string path, int depth)
     {
-        try
+        const int MaxDepth = 32;
+        var root = Path.GetPathRoot(path) ?? string.Empty;
+        var parts = path[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        var current = root;
+        for (var index = 0; index < parts.Length; index++)
         {
-            return Directory.Exists(path) && new DirectoryInfo(path).ResolveLinkTarget(returnFinalTarget: true) is { } target
-                ? Path.TrimEndingDirectorySeparator(target.FullName)
-                : path;
+            var next = Path.Join(current, parts[index]);
+            if (!Directory.Exists(next))
+            {
+                return Path.TrimEndingDirectorySeparator(Path.Join(next, string.Join(Path.DirectorySeparatorChar, parts[(index + 1)..])));
+            }
+
+            try
+            {
+                if (new DirectoryInfo(next).ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                {
+                    // The target may sit behind links of its own.
+                    next = depth < MaxDepth ? Final(Path.TrimEndingDirectorySeparator(target.FullName), depth + 1) : target.FullName;
+                }
+            }
+            catch (IOException)
+            {
+                // A link that can't be followed is compared as written.
+            }
+
+            current = next;
         }
-        catch (IOException)
-        {
-            return path;
-        }
+
+        return Path.TrimEndingDirectorySeparator(current);
     }
 
     private static InvalidOperationException Problem(string message) => new($"Flowchemy:DocumentStores:Roots: {message}");

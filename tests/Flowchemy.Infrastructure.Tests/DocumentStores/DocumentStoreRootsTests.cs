@@ -8,11 +8,18 @@ namespace Flowchemy.Infrastructure.Tests.DocumentStores;
 public sealed class DocumentStoreRootsTests : IDisposable
 {
     private readonly string _base = Path.Join(Path.GetTempPath(), "flowchemy-roots-tests", Guid.NewGuid().ToString("N"));
+    private readonly List<string> _links = [];
 
     private string Data => Path.Join(_base, "data");
 
     public void Dispose()
     {
+        // Links first, on their own, so the recursive delete never meets one.
+        foreach (var link in _links.Where(link => Directory.Exists(link) || File.Exists(link)))
+        {
+            Directory.Delete(link);
+        }
+
         if (Directory.Exists(_base))
         {
             Directory.Delete(_base, recursive: true);
@@ -108,11 +115,72 @@ public sealed class DocumentStoreRootsTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => Create(("a\tb", Path.Join(_base, "a"), false)));
     }
 
+    [Theory]
+    [InlineData("keys")]
+    [InlineData("keys/sub")]
+    [InlineData("not-yet")]
+    [InlineData("")]
+    public void Configured_LinkInAParentLeadingIntoTheDataDirectory_IsRefused(string below)
+    {
+        Directory.CreateDirectory(Path.Join(Data, "keys", "sub"));
+        var link = Path.Join(_base, "outside", "link");
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        CreateDirectoryLinkOrSkip(link, Data);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => Create(("Bad", Path.Join(link, below), false)));
+
+        Assert.Contains("data directory", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Configured_LinkInAParentLeadingIntoTheDocumentsFolder_IsAllowed()
+    {
+        Directory.CreateDirectory(Path.Join(Data, "documents", "team"));
+        var link = Path.Join(_base, "outside", "link");
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        CreateDirectoryLinkOrSkip(link, Path.Join(Data, "documents"));
+
+        var root = Assert.Single(Create(("Team", Path.Join(link, "team"), false)).All);
+
+        Assert.Equal(Path.Join(link, "team"), root.FullPath);
+    }
+
     [Fact]
     public void Constructor_NullArguments_Throw()
     {
         Assert.Throws<ArgumentNullException>(() => new DocumentStoreRoots(null!, Options.Create(new DocumentStoreOptions())));
         Assert.Throws<ArgumentNullException>(() => new DocumentStoreRoots(Options.Create(new StorageOptions()), null!));
+    }
+
+    // A symbolic link, or on Windows without the right to make one, a junction (which needs no admin rights).
+    private void CreateDirectoryLinkOrSkip(string link, string target)
+    {
+        _links.Add(link);
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Skip($"This system doesn't allow creating a directory link here: {exception.Message}");
+            }
+        }
+
+        using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        {
+            ArgumentList = { "/c", "mklink", "/J", link, target },
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        })!;
+        mklink.WaitForExit();
+        if (mklink.ExitCode != 0 || !Directory.Exists(link))
+        {
+            Assert.Skip("Windows allowed neither a symbolic link (needs admin rights or Developer Mode) nor a junction here.");
+        }
     }
 
     private DocumentStoreRoots Create(params (string Name, string Path, bool Network)[] roots)

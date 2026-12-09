@@ -40,6 +40,10 @@ public sealed class StorePathsTests
     [InlineData("conout$.md")]
     [InlineData("COM¹")]
     [InlineData("lpt³.txt")]
+    [InlineData("con .txt")]
+    [InlineData("NUL  .md")]
+    [InlineData("a/aux .tar.gz")]
+    [InlineData("nul.")]
     [InlineData("tab\there")]
     [InlineData("new\nline")]
     [InlineData("wh?t")]
@@ -53,6 +57,23 @@ public sealed class StorePathsTests
         Assert.Equal(string.Empty, normalized);
         Assert.False(string.IsNullOrWhiteSpace(problem));
     }
+
+    [Theory]
+    [InlineData("con .txt")]
+    [InlineData("Nul .txt")]
+    [InlineData("com1 . md")]
+    public void TryNormalize_DeviceNameWithTrailingSpaces_IsADeviceName(string name)
+    {
+        Assert.False(StorePaths.TryNormalize(name, out _, out var problem));
+        Assert.Contains("device name", problem, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("console.txt")]
+    [InlineData("con-notes.md")]
+    [InlineData("a con.txt")]
+    public void TryNormalize_NameStartingLikeADevice_IsAllowed(string name) =>
+        Assert.True(StorePaths.TryNormalize(name, out _, out _));
 
     [Fact]
     public void TryNormalize_TooLongOrTooDeep_IsRefused()

@@ -54,13 +54,10 @@ public sealed partial class Login
             // Only paths on this site, so the sign-in page can't be used to send people elsewhere.
             Navigation.NavigateTo(LocalUrl.OrRoot(ReturnUrl), forceLoad: true);
         }
-        else if (result.IsLockedOut)
-        {
-            Navigation.NavigateTo(AccountPages.LockoutPath, forceLoad: true);
-        }
         else
         {
-            // The page renders again; the password typed must not come back in it.
+            // A locked account gets the same answer as a wrong password, so the page doesn't tell that the account
+            // exists. The page renders again; the password typed must not come back in it.
             Input.Password = string.Empty;
             Error = "Wrong email, username or password.";
         }

@@ -311,12 +311,5 @@ public sealed class VariableApiTests : IAsyncLifetime
     private async Task<VariablePageDto> ListAsync(string query = "") =>
         (await _client.GetFromJsonAsync<VariablePageDto>($"api/v1/variables{query}", Ct))!;
 
-    private async Task SetMainWorkflowAsync(Guid projectId, string document)
-    {
-        await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
-        var workflow = await db.Workflows.IgnoreQueryFilters().SingleAsync(row => row.ProjectId == projectId, Ct);
-        workflow.Document = document;
-        await db.SaveChangesAsync(Ct);
-    }
+    private Task SetMainWorkflowAsync(Guid projectId, string document) => _factory.SetWorkflowDocumentAsync(projectId, document);
 }

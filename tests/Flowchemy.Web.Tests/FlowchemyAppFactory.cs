@@ -4,11 +4,13 @@ using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Flowchemy.Infrastructure.Data;
 using Flowchemy.Infrastructure.Mail;
+using Flowchemy.Infrastructure.Workspaces;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -78,6 +80,44 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
         var result = await scope.ServiceProvider.GetRequiredService<UserManager<FlowchemyUser>>().CreateAsync(user, password);
         Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Description)));
         return user;
+    }
+
+    /// <summary>
+    /// Changes rows directly in the database inside their workspace, as the app does: a database context without a
+    /// current workspace refuses to change or delete a workspace's rows.
+    /// </summary>
+    /// <param name="workspaceId">The workspace the rows belong to.</param>
+    /// <param name="change">Loads and changes the rows; the changes are saved afterwards.</param>
+    /// <returns>A task that completes when the changes are saved.</returns>
+    public async Task ChangeInWorkspaceAsync(Guid workspaceId, Func<FlowchemyDbContext, Task> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        await using var scope = Services.CreateAsyncScope();
+        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<FlowchemyDbContext>>();
+        await using var db = new FlowchemyDbContext(options, new FixedWorkspaceContext(workspaceId));
+        await change(db);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Replaces the document of a project's workflow directly in the database.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="document">The new document.</param>
+    /// <param name="workflowId">The workflow; by default the project's only one.</param>
+    /// <returns>A task that completes when the document is saved.</returns>
+    public async Task SetWorkflowDocumentAsync(Guid projectId, string document, string? workflowId = null)
+    {
+        Guid workspaceId;
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            workspaceId = await scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>().Projects.IgnoreQueryFilters()
+                .Where(project => project.Id == projectId).Select(project => project.WorkspaceId).SingleAsync();
+        }
+
+        await ChangeInWorkspaceAsync(workspaceId, async db =>
+        {
+            var workflow = await db.Workflows.SingleAsync(row => row.ProjectId == projectId && (workflowId == null || row.WorkflowId == workflowId));
+            workflow.Document = document;
+        });
     }
 
     /// <summary>Creates an account and returns a client signed in as it, with the API antiforgery header set.</summary>

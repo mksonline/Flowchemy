@@ -151,13 +151,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         var created = await owner.PostAsJsonAsync("api/v1/variables", new { name = "Audience", kind = "static", value = "World" }, ct);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
         var bobsProject = await FlowchemyAppFactory.CreateProjectAsync(other, "Bob's project");
-        await using (var scope = _factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Data.FlowchemyDbContext>();
-            var workflow = await db.Workflows.IgnoreQueryFilters().SingleAsync(row => row.ProjectId == bobsProject, ct);
-            workflow.Document = "{\"nodes\":[{\"properties\":{\"text\":\"$var:Audience\"}}]}";
-            await db.SaveChangesAsync(ct);
-        }
+        await _factory.SetWorkflowDocumentAsync(bobsProject, "{\"nodes\":[{\"properties\":{\"text\":\"$var:Audience\"}}]}");
 
         var usage = await owner.GetFromJsonAsync<JsonElement>($"api/v1/variables/{id}/usage", ct);
 
@@ -219,13 +213,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         var created = await owner.PostAsJsonAsync("api/v1/api-keys", new { name = "OpenAIKey", value = "sk-ada" }, ct);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
         var bobsProject = await FlowchemyAppFactory.CreateProjectAsync(other, "Bob's project");
-        await using (var scope = _factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Data.FlowchemyDbContext>();
-            var workflow = await db.Workflows.IgnoreQueryFilters().SingleAsync(row => row.ProjectId == bobsProject, ct);
-            workflow.Document = "{\"nodes\":[{\"properties\":{\"key\":\"$api:OpenAIKey\"}}]}";
-            await db.SaveChangesAsync(ct);
-        }
+        await _factory.SetWorkflowDocumentAsync(bobsProject, "{\"nodes\":[{\"properties\":{\"key\":\"$api:OpenAIKey\"}}]}");
 
         var usage = await owner.GetFromJsonAsync<JsonElement>($"api/v1/api-keys/{id}/usage", ct);
 

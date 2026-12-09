@@ -30,6 +30,9 @@ internal sealed class AccountService(
     private const string WrongPassword = "That isn't your current password.";
     private const string NotAnAddress = "Enter an email address, such as ada@example.com.";
     private const int MaxCountAttempts = 5;
+
+    /// <summary>The shortest time a password reset with a code takes to answer, whatever the outcome.</summary>
+    internal static readonly TimeSpan MinResetDuration = TimeSpan.FromMilliseconds(500);
     private static string? _dummyHash;
 
     private DateTimeOffset Now => time.GetUtcNow();
@@ -56,7 +59,11 @@ internal sealed class AccountService(
         return text.Contains('@', StringComparison.Ordinal) ? await users.FindByEmailAsync(text) : await users.FindByNameAsync(text);
     }
 
-    /// <summary>Signs in with an email or username; an unknown name costs the same time as a wrong password.</summary>
+    /// <summary>
+    /// Signs in with an email or username; an unknown name and a locked account cost the same time as a wrong
+    /// password. A locked account gives <see cref="SignInResult.LockedOut"/> for the audit log; the page shows it as a
+    /// wrong password, so it doesn't tell whether the account exists.
+    /// </summary>
     /// <param name="identifier">The email or username.</param>
     /// <param name="password">The password.</param>
     /// <returns>The result and the matched account, if any.</returns>
@@ -66,6 +73,13 @@ internal sealed class AccountService(
         {
             _ = hasher.VerifyHashedPassword(new FlowchemyUser(), DummyHash, password);
             return (SignInResult.Failed, null);
+        }
+
+        if (await users.IsLockedOutAsync(user))
+        {
+            // Identity refuses a locked account before checking the password: check one anyway for the same timing.
+            _ = hasher.VerifyHashedPassword(new FlowchemyUser(), DummyHash, password);
+            return (SignInResult.LockedOut, user);
         }
 
         return (await signIn.PasswordSignInAsync(user, password, isPersistent: false, lockoutOnFailure: true), user);
@@ -166,7 +180,11 @@ internal sealed class AccountService(
             return AccountOutcome.TooSoon;
         }
 
-        var code = confirming ? await users.GenerateEmailConfirmationTokenAsync(user) : await users.GenerateChangeEmailTokenAsync(user, email);
+        if (await TryIssueAsync(() => confirming ? users.GenerateEmailConfirmationTokenAsync(user) : users.GenerateChangeEmailTokenAsync(user, email)) is not { } code)
+        {
+            return AccountOutcome.TooSoon;
+        }
+
         return await SendCodeAsync(user, email, purpose, code, cancellationToken);
     }
 
@@ -355,7 +373,11 @@ internal sealed class AccountService(
             return AccountOutcome.TooSoon;
         }
 
-        var code = await users.GeneratePasswordResetTokenAsync(user);
+        if (await TryIssueAsync(() => users.GeneratePasswordResetTokenAsync(user)) is not { } code)
+        {
+            return AccountOutcome.TooSoon;
+        }
+
         return await SendCodeAsync(user, email, AccountCodePurposes.ResetPassword, code, cancellationToken);
     }
 
@@ -422,7 +444,12 @@ internal sealed class AccountService(
             return;
         }
 
-        var (subject, body) = AccountMessages.Code(AccountCodePurposes.ResetPassword, await users.GeneratePasswordResetTokenAsync(user));
+        if (await TryIssueAsync(() => users.GeneratePasswordResetTokenAsync(user)) is not { } code)
+        {
+            return;
+        }
+
+        var (subject, body) = AccountMessages.Code(AccountCodePurposes.ResetPassword, code);
         await mail.SendAsync(email, subject, body, cancellationToken);
         await audit.WriteAsync(new AuditEntry(AuditEventTypes.AccountCodeSent, user.Id, user.WorkspaceId, AccountCodePurposes.ResetPassword, job.IpAddress), cancellationToken);
     }
@@ -438,8 +465,26 @@ internal sealed class AccountService(
     /// <returns><see langword="true"/> when the password changed.</returns>
     public async Task<bool> ResetPasswordWithCodeAsync(string identifier, string code, string newPassword, CancellationToken cancellationToken)
     {
+        var started = time.GetTimestamp();
+        var reset = await ResetPasswordWithCodeCoreAsync(identifier, code, newPassword, cancellationToken);
+
+        // Every answer takes at least the same time, so the timing doesn't tell whether the account exists.
+        var remaining = MinResetDuration - time.GetElapsedTime(started);
+        if (remaining > TimeSpan.Zero)
+        {
+            await Task.Delay(remaining, time, cancellationToken);
+        }
+
+        return reset;
+    }
+
+    private async Task<bool> ResetPasswordWithCodeCoreAsync(string identifier, string code, string newPassword, CancellationToken cancellationToken)
+    {
         if (await FindByEmailOrUserNameAsync(identifier) is not { EmailConfirmed: true } user || await users.IsLockedOutAsync(user))
         {
+            // No code check or password hash would run: do comparable work instead.
+            _ = await codes.VerifyNothingAsync(code, cancellationToken);
+            _ = hasher.VerifyHashedPassword(new FlowchemyUser(), DummyHash, newPassword);
             return false;
         }
 
@@ -457,6 +502,19 @@ internal sealed class AccountService(
     /// <summary>Signs the current session out.</summary>
     /// <returns>A task that completes when the cookie is gone.</returns>
     public Task SignOutAsync() => signIn.SignOutAsync();
+
+    // Issues a code through Identity; null when another request took the sending slot at the same moment.
+    private static async Task<string?> TryIssueAsync(Func<Task<string>> issue)
+    {
+        try
+        {
+            return await issue();
+        }
+        catch (AccountCodeTooSoonException)
+        {
+            return null;
+        }
+    }
 
     private static void Add(Dictionary<string, string[]> errors, string field, string? problem)
     {

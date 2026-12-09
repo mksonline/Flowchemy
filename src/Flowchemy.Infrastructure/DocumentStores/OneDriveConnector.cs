@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Flowchemy.Infrastructure.Audit;
 using Flowchemy.Infrastructure.Data;
 using Flowchemy.Infrastructure.Vaults;
@@ -194,8 +195,9 @@ public sealed class OneDriveConnector(
             store.Account = account is { Length: > DocumentStore.MaxAccountLength } ? account[..DocumentStore.MaxAccountLength] : account;
             store.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         }
-        catch (DocumentStoreException)
+        catch (Exception exception) when (exception is DocumentStoreException or JsonException or HttpRequestException or IOException)
         {
+            // The fixed failure page, whatever went wrong: never an unhandled error.
             return OneDriveConnectOutcome.Failed;
         }
 

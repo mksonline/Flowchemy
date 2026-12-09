@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using Flowchemy.Infrastructure.Data;
+using Flowchemy.Web.Api;
 using Flowchemy.Web.Client.Api;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Flowchemy.Web.Tests.Api;
 
@@ -98,6 +102,29 @@ public sealed class FileApiTests : IAsyncLifetime
             $"api/v1/projects/{_projectId}/files", Upload("big.txt", new byte[_factory.UploadBytes + 1]), TestContext.Current.CancellationToken);
 
         await ProjectApiTests.AssertProblemAsync(response, "file");
+    }
+
+    [Fact]
+    public async Task Upload_WorkspaceFull_Is400AndStoresNothing()
+    {
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var user = await scope.ServiceProvider.GetRequiredService<UserManager<FlowchemyUser>>().FindByEmailAsync("ada@flowchemy.test");
+            var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
+            for (var i = 0; i < FileEndpoints.MaxPerWorkspace; i++)
+            {
+                db.Files.Add(new StoredFile { Id = Guid.NewGuid(), WorkspaceId = user!.WorkspaceId, ProjectId = _projectId, FileName = $"f{i}.md", Length = 1 });
+            }
+
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var response = await _client.PostAsync($"api/v1/projects/{_projectId}/files", Upload("one-more.md", [1]), TestContext.Current.CancellationToken);
+
+        await ProjectApiTests.AssertProblemAsync(response, "file");
+        Assert.Contains("at most 1000 files", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        var listed = await _client.GetFromJsonAsync<List<StoredFileDto>>($"api/v1/projects/{_projectId}/files", TestContext.Current.CancellationToken);
+        Assert.Equal(FileEndpoints.MaxPerWorkspace, listed!.Count);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Net;
 using Flowchemy.Infrastructure.Audit;
 using Flowchemy.Infrastructure.Data;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -96,9 +97,9 @@ public sealed class SignInTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SignIn_FiveWrongPasswords_LocksTheAccountEvenForTheRightOne()
+    public async Task SignIn_FiveWrongPasswords_LocksTheAccountEvenForTheRightOne_WithTheWrongPasswordAnswer()
     {
-        await _factory.AddUserAsync("ada@flowchemy.test", Password);
+        var user = await _factory.AddUserAsync("ada@flowchemy.test", Password);
         var client = _factory.CreateClient();
         HttpResponseMessage last = null!;
         for (var attempt = 0; attempt < 5; attempt++)
@@ -107,14 +108,19 @@ public sealed class SignInTests : IAsyncLifetime
         }
 
         var right = await SignInAsync(client, "ada@flowchemy.test", Password);
+        var unknown = await SignInAsync(client, "nobody@flowchemy.test", Password);
 
-        Assert.Equal(HttpStatusCode.Redirect, last.StatusCode);
-        Assert.EndsWith("/account/lockout", last.Headers.Location?.OriginalString, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.Redirect, right.StatusCode);
-        Assert.EndsWith("/account/lockout", right.Headers.Location?.OriginalString, StringComparison.Ordinal);
+        // A locked account answers like a wrong password, so the page doesn't tell that the account exists.
+        foreach (var response in new[] { last, right, unknown })
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains("Wrong email, username or password.", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+
         Assert.True(await AuditedAsync(AuditEventTypes.LockedOut));
-        var lockout = await client.GetStringAsync(new Uri("/account/lockout", UriKind.Relative), TestContext.Current.CancellationToken);
-        Assert.Contains("locked", lockout, StringComparison.OrdinalIgnoreCase);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<FlowchemyUser>>();
+        Assert.True(await users.IsLockedOutAsync((await users.FindByIdAsync(user.Id))!));
     }
 
     [Fact]

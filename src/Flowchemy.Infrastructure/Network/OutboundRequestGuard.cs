@@ -19,18 +19,26 @@ public sealed class OutboundRequestGuard
     private static readonly string[] MetadataHostNames =
         ["metadata", "metadata.google.internal", "metadata.goog", "instance-data", "instance-data.ec2.internal"];
 
-    // Always blocked: "this network", link-local (cloud metadata lives at 169.254.169.254), multicast, reserved and
-    // broadcast; IPv6 unspecified, link-local, multicast and the AWS metadata address.
+    // Always blocked, and checked before the private ranges so it wins when private networks are allowed: "this
+    // network", link-local (most cloud metadata lives at 169.254.169.254), multicast, reserved and broadcast; the cloud
+    // metadata addresses outside link-local (Alibaba inside the shared range, Azure WireServer, Oracle legacy); IPv6
+    // unspecified, link-local, deprecated site-local, multicast, the AWS metadata address and local-use NAT64, whose
+    // embedded IPv4 address can't be found reliably.
     private static readonly (IPAddress Network, int PrefixLength)[] BlockedRanges =
     [
         (IPAddress.Parse("0.0.0.0"), 8),
         (IPAddress.Parse("169.254.0.0"), 16),
         (IPAddress.Parse("224.0.0.0"), 4),
         (IPAddress.Parse("240.0.0.0"), 4),
+        (IPAddress.Parse("100.100.100.200"), 32),
+        (IPAddress.Parse("168.63.129.16"), 32),
+        (IPAddress.Parse("192.0.0.192"), 32),
         (IPAddress.Parse("::"), 128),
         (IPAddress.Parse("fe80::"), 10),
+        (IPAddress.Parse("fec0::"), 10),
         (IPAddress.Parse("ff00::"), 8),
         (IPAddress.Parse("fd00:ec2::254"), 128),
+        (IPAddress.Parse("64:ff9b:1::"), 48),
     ];
 
     // Allowed only when AllowPrivateNetworks is true: private, shared (CGNAT), loopback and unique local addresses.
@@ -45,8 +53,9 @@ public sealed class OutboundRequestGuard
         (IPAddress.Parse("fc00::"), 7),
     ];
 
-    // NAT64 embeds an IPv4 address in the last four bytes; check that address instead.
+    // NAT64 embeds an IPv4 address in the last four bytes and 6to4 in bytes 2 to 5; check that address instead.
     private static readonly IPAddress Nat64Prefix = IPAddress.Parse("64:ff9b::");
+    private static readonly IPAddress SixToFourPrefix = IPAddress.Parse("2002::");
 
     private readonly IOptions<NetworkOptions> _options;
     private readonly IHostResolver _resolver;
@@ -101,15 +110,7 @@ public sealed class OutboundRequestGuard
     public bool IsAllowed(IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-        else if (InRange(address, Nat64Prefix, 96))
-        {
-            address = new IPAddress(address.GetAddressBytes()[12..]);
-        }
-
+        address = Unwrap(address);
         if (address.Equals(IPAddress.Broadcast) || BlockedRanges.Any(range => InRange(address, range.Network, range.PrefixLength)))
         {
             return false;
@@ -124,7 +125,7 @@ public sealed class OutboundRequestGuard
     public static bool IsLocalAddress(IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
-        var unwrapped = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        var unwrapped = Unwrap(address);
         return PrivateRanges.Any(range => InRange(unwrapped, range.Network, range.PrefixLength));
     }
 
@@ -173,6 +174,42 @@ public sealed class OutboundRequestGuard
     private string BlockedMessage(string host) => _options.Value.AllowPrivateNetworks
         ? $"Flowchemy doesn't connect to \"{host}\": cloud metadata and link-local addresses are blocked."
         : $"Flowchemy doesn't connect to \"{host}\": this server blocks cloud metadata, link-local, private and local network addresses (Flowchemy:Network:AllowPrivateNetworks is false).";
+
+    /// <summary>
+    /// Returns the IPv4 address an IPv6 address carries (IPv4-mapped, IPv4-compatible <c>::a.b.c.d</c>, NAT64
+    /// <c>64:ff9b::/96</c> and 6to4 <c>2002::/16</c>), so the IPv4 rules apply to it; any other address unchanged.
+    /// </summary>
+    private static IPAddress Unwrap(IPAddress address)
+    {
+        if (address.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return address;
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            return address.MapToIPv4();
+        }
+
+        var bytes = address.GetAddressBytes();
+        if (InRange(address, Nat64Prefix, 96))
+        {
+            return new IPAddress(bytes[12..]);
+        }
+
+        if (InRange(address, SixToFourPrefix, 16))
+        {
+            return new IPAddress(bytes[2..6]);
+        }
+
+        // IPv4-compatible (deprecated): the first 96 bits are zero. :: and ::1 keep their IPv6 meaning.
+        if (bytes.AsSpan(0, 12).IndexOfAnyExcept((byte)0) < 0 && !address.Equals(IPAddress.IPv6Any) && !address.Equals(IPAddress.IPv6Loopback))
+        {
+            return new IPAddress(bytes[12..]);
+        }
+
+        return address;
+    }
 
     private static bool InRange(IPAddress address, IPAddress network, int prefixLength)
     {

@@ -11,6 +11,13 @@ public sealed record CredentialField(string Id, string Label)
     /// <summary>Whether the field needs a value.</summary>
     public bool Required { get; init; }
 
+    /// <summary>
+    /// Whether a non-secret setting can change without dropping the stored secrets. By default, changing a setting on
+    /// an edit drops them, because a setting such as the base URL decides where they are sent: a stored key is never
+    /// sent to a new address. Set it only for settings that don't decide where secrets go.
+    /// </summary>
+    public bool KeepsSecretsOnChange { get; init; }
+
     /// <summary>A hint shown in the empty field.</summary>
     public string? Placeholder { get; init; }
 

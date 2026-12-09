@@ -13,6 +13,12 @@ namespace Flowchemy.Web.Api;
 /// <summary>Files of a project: <c>/api/v1/projects/{id}/files</c> (R1.15).</summary>
 internal static class FileEndpoints
 {
+    /// <summary>
+    /// The most files a workspace may hold, across its projects: with the upload limit, it bounds the disk space one
+    /// workspace can take.
+    /// </summary>
+    public const int MaxPerWorkspace = 1000;
+
     /// <summary>Maps the file endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     /// <param name="limits">The upload limit.</param>
@@ -68,6 +74,7 @@ internal static class FileEndpoints
             : file.Length > limits.UploadBytes ? $"The file is larger than {Size(limits.UploadBytes)}."
             : fileName.Length is 0 or > StoredFile.MaxFileNameLength || fileName.Any(char.IsControl) ? "The file name is empty, too long or has control characters."
             : parsers.Find(fileName) is null ? $"Flowchemy can read only these file types: {string.Join(", ", parsers.Extensions)}."
+            : await db.Files.CountAsync(cancellationToken) >= MaxPerWorkspace ? $"A workspace may have at most {MaxPerWorkspace} files. Delete some first."
             : null;
         if (problem is not null)
         {

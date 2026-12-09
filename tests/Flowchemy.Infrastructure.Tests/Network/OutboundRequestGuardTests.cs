@@ -37,6 +37,35 @@ public sealed class OutboundRequestGuardTests
     [InlineData("2001:4860:4860::8888", false, true)]
     [InlineData("::ffff:8.8.8.8", false, true)]
     [InlineData("64:ff9b::808:808", false, true)]
+    // Cloud metadata outside link-local: blocked even when private networks are allowed.
+    [InlineData("100.100.100.200", true, false)]
+    [InlineData("100.100.100.200", false, false)]
+    [InlineData("100.100.100.201", true, true)]
+    [InlineData("168.63.129.16", true, false)]
+    [InlineData("168.63.129.16", false, false)]
+    [InlineData("192.0.0.192", true, false)]
+    [InlineData("192.0.0.192", false, false)]
+    [InlineData("::ffff:100.100.100.200", true, false)]
+    // IPv4-compatible addresses carry the IPv4 address.
+    [InlineData("::169.254.169.254", true, false)]
+    [InlineData("::169.254.169.254", false, false)]
+    [InlineData("::a9fe:a9fe", true, false)]
+    [InlineData("::10.0.0.1", true, true)]
+    [InlineData("::10.0.0.1", false, false)]
+    [InlineData("::8.8.8.8", false, true)]
+    // 6to4 carries the IPv4 address in bytes 2 to 5.
+    [InlineData("2002:a9fe:a9fe::", true, false)]
+    [InlineData("2002:a9fe:a9fe::", false, false)]
+    [InlineData("2002:6464:64c8::1", true, false)]
+    [InlineData("2002:a00:1::", true, true)]
+    [InlineData("2002:a00:1::", false, false)]
+    [InlineData("2002:808:808::1", false, true)]
+    // Site-local and local-use NAT64 are always blocked.
+    [InlineData("fec0::1", true, false)]
+    [InlineData("fec0::1", false, false)]
+    [InlineData("feff::1", true, false)]
+    [InlineData("64:ff9b:1::a9fe:a9fe", true, false)]
+    [InlineData("64:ff9b:1::808:808", false, false)]
     public void IsAllowed_Address_FollowsTheRules(string address, bool allowPrivateNetworks, bool expected)
     {
         Assert.Equal(expected, Guard(allowPrivateNetworks).IsAllowed(IPAddress.Parse(address)));

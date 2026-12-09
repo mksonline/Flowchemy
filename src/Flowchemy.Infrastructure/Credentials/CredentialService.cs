@@ -21,6 +21,12 @@ public sealed class CredentialService(
     /// <summary>The name of the credential every workspace starts with.</summary>
     public const string EchoCredentialName = "Echo";
 
+    /// <summary>The most credentials a workspace may have.</summary>
+    public const int MaxPerWorkspace = 100;
+
+    /// <summary>The longest setting or secret value, in characters.</summary>
+    public const int MaxValueLength = 4000;
+
     /// <summary>Lists the workspace's credentials by name.</summary>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>The credentials, without secrets.</returns>
@@ -54,7 +60,12 @@ public sealed class CredentialService(
             return CredentialResult.Invalid([new CredentialProblem("kind", $"There is no credential kind \"{input.Kind}\".")]);
         }
 
-        var (values, problems) = await CheckAsync(input, kind, [], null, cancellationToken).ConfigureAwait(false);
+        var (values, problems) = await CheckAsync(input, kind, [], null, secretsDropped: false, cancellationToken).ConfigureAwait(false);
+        if (await db.Credentials.CountAsync(cancellationToken).ConfigureAwait(false) >= MaxPerWorkspace)
+        {
+            problems.Add(new CredentialProblem("name", $"A workspace may have at most {MaxPerWorkspace} credentials."));
+        }
+
         if (problems.Count > 0)
         {
             return CredentialResult.Invalid(problems);
@@ -68,7 +79,11 @@ public sealed class CredentialService(
         return CredentialResult.Saved(Summarize(row));
     }
 
-    /// <summary>Changes a credential. Its kind can't change; secret fields that the input leaves out keep their values.</summary>
+    /// <summary>
+    /// Changes a credential. Its kind can't change; secret fields that the input leaves out keep their values, unless a
+    /// setting that decides where they are sent (such as the base URL) changes: then the stored secrets are dropped and
+    /// must be entered again.
+    /// </summary>
     /// <param name="id">The credential id.</param>
     /// <param name="input">What the user entered.</param>
     /// <param name="actor">Who changes it, for the audit log.</param>
@@ -89,7 +104,10 @@ public sealed class CredentialService(
             return CredentialResult.Invalid([new CredentialProblem("kind", "A credential's kind can't change; create a new credential instead.")]);
         }
 
-        var (values, problems) = await CheckAsync(input, kind, StoredSecretsOrNone(row), id, cancellationToken).ConfigureAwait(false);
+        var keepSecrets = SettingsKeepSecrets(kind, CredentialRows.ReadSettings(row), input.Settings);
+        var stored = keepSecrets ? StoredSecretsOrNone(row) : [];
+        var (values, problems) = await CheckAsync(
+            input, kind, stored, id, secretsDropped: !keepSecrets && row.ProtectedSecrets is not null, cancellationToken).ConfigureAwait(false);
         if (problems.Count > 0)
         {
             return CredentialResult.Invalid(problems);
@@ -144,7 +162,8 @@ public sealed class CredentialService(
     }
 
     private async Task<(CredentialValues Values, List<CredentialProblem> Problems)> CheckAsync(
-        CredentialInput input, ICredentialKind kind, Dictionary<string, string> storedSecrets, Guid? id, CancellationToken cancellationToken)
+        CredentialInput input, ICredentialKind kind, Dictionary<string, string> storedSecrets, Guid? id, bool secretsDropped,
+        CancellationToken cancellationToken)
     {
         var problems = new List<CredentialProblem>();
         var name = input.Name?.Trim() ?? string.Empty;
@@ -168,6 +187,10 @@ public sealed class CredentialService(
             {
                 problems.Add(new CredentialProblem(field, $"{kind.Name} has no setting \"{field}\"."));
             }
+            else if (value?.Length > MaxValueLength)
+            {
+                problems.Add(new CredentialProblem(field, $"Enter at most {MaxValueLength} characters."));
+            }
             else if (!string.IsNullOrWhiteSpace(value))
             {
                 settings[field] = value.Trim();
@@ -181,6 +204,10 @@ public sealed class CredentialService(
             {
                 problems.Add(new CredentialProblem(field, $"{kind.Name} has no secret \"{field}\"."));
             }
+            else if (value?.Length > MaxValueLength)
+            {
+                problems.Add(new CredentialProblem(field, $"Enter at most {MaxValueLength} characters."));
+            }
             else if (string.IsNullOrEmpty(value))
             {
                 secrets.Remove(field);
@@ -193,7 +220,9 @@ public sealed class CredentialService(
 
         foreach (var field in kind.Fields.Where(field => field.Required && !(field.Secret ? secrets : settings).ContainsKey(field.Id)))
         {
-            problems.Add(new CredentialProblem(field.Id, $"\"{field.Label}\" is required."));
+            problems.Add(new CredentialProblem(field.Id, field.Secret && secretsDropped
+                ? $"Enter \"{field.Label}\" again: a setting that decides where it is sent changed, and a stored secret is never sent to a new address."
+                : $"\"{field.Label}\" is required."));
         }
 
         var values = new CredentialValues(settings, secrets);
@@ -203,6 +232,24 @@ public sealed class CredentialService(
         }
 
         return (values, problems);
+    }
+
+    // Whether an edit leaves every setting that decides where secrets are sent as it was. Settings compare as they
+    // are stored: trimmed, with empty meaning none.
+    private static bool SettingsKeepSecrets(
+        ICredentialKind kind, IReadOnlyDictionary<string, string> storedSettings, IReadOnlyDictionary<string, string?> newSettings)
+    {
+        foreach (var field in kind.Fields.Where(field => !field.Secret && !field.KeepsSecretsOnChange))
+        {
+            var before = storedSettings.TryGetValue(field.Id, out var old) ? old : string.Empty;
+            var after = newSettings.TryGetValue(field.Id, out var value) ? value?.Trim() ?? string.Empty : string.Empty;
+            if (!string.Equals(before, after, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // On update, unreadable stored secrets (for example after the key ring changed) count as none, so the user can

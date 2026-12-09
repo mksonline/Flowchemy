@@ -381,12 +381,5 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
         return scope.ServiceProvider.GetRequiredService<ApiKeyVault>().Unprotect(row.ProtectedValue);
     }
 
-    private async Task SetMainWorkflowAsync(Guid projectId, string document)
-    {
-        await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
-        var workflow = await db.Workflows.IgnoreQueryFilters().SingleAsync(row => row.ProjectId == projectId, Ct);
-        workflow.Document = document;
-        await db.SaveChangesAsync(Ct);
-    }
+    private Task SetMainWorkflowAsync(Guid projectId, string document) => _factory.SetWorkflowDocumentAsync(projectId, document);
 }

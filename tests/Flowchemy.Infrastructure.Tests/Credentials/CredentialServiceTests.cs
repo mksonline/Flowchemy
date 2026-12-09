@@ -15,7 +15,9 @@ public sealed class CredentialServiceTests : IAsyncLifetime
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public async ValueTask InitializeAsync() => _host = await TestHost.StartAsync(services => services.AddSingleton<ICredentialKind, FakeKind>());
+    public async ValueTask InitializeAsync() => _host = await TestHost.StartAsync(services => services
+        .AddSingleton<ICredentialKind, FakeKind>()
+        .AddSingleton<ICredentialKind, RequiredSecretKind>());
 
     public ValueTask DisposeAsync() => _host.DisposeAsync();
 
@@ -94,11 +96,112 @@ public sealed class CredentialServiceTests : IAsyncLifetime
         var id = await CreateHostedAsync("sk-old");
 
         var result = await WithServiceAsync(service => service.UpdateAsync(
-            id, Input("Hosted (renamed)", "openai-compatible", settings: new() { ["baseUrl"] = "http://localhost:1234/v1" }), Actor, Token));
+            id, Input("Hosted (renamed)", "openai-compatible", settings: new() { ["baseUrl"] = " https://x.test/v1 " }), Actor, Token));
 
-        Assert.Equal(("Hosted (renamed)", true, true), (result!.Credential!.Name, result.Credential.HasSecret, result.Credential.IsLocal));
+        Assert.Equal(("Hosted (renamed)", true), (result!.Credential!.Name, result.Credential.HasSecret));
         Assert.Equal("sk-old", await SecretAsync(id));
         Assert.Equal(AuditEventTypes.CredentialUpdated, (await QueryAsync(db => db.AuditEvents.OrderBy(row => row.Id).ToListAsync(Token)))[^1].Type);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_BaseUrlChanged_DropsTheStoredSecret()
+    {
+        var id = await CreateHostedAsync("sk-old");
+
+        var result = await WithServiceAsync(service => service.UpdateAsync(
+            id, Input("Hosted", "openai-compatible", settings: new() { ["baseUrl"] = "https://attacker.test/v1" }), Actor, Token));
+
+        Assert.Empty(result!.Problems);
+        Assert.False(result.Credential!.HasSecret);
+        Assert.Null(await SecretAsync(id));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_BaseUrlChangedWithNewSecret_StoresTheNewOne()
+    {
+        var id = await CreateHostedAsync("sk-old");
+
+        await WithServiceAsync(service => service.UpdateAsync(
+            id, Input("Hosted", "openai-compatible", settings: new() { ["baseUrl"] = "https://y.test/v1" }, secrets: new() { ["apiKey"] = "sk-new" }), Actor, Token));
+
+        Assert.Equal("sk-new", await SecretAsync(id));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_DestinationChangedRequiredSecretMissing_AsksForItAgainAndKeepsTheOld()
+    {
+        var id = (await WithServiceAsync(service => service.CreateAsync(
+            Input("Remote", RequiredSecretKind.KindId, settings: new() { ["endpoint"] = "https://a.test" }, secrets: new() { ["token"] = "t-old" }),
+            Actor,
+            Token))).Credential!.Id;
+
+        var result = await WithServiceAsync(service => service.UpdateAsync(
+            id, Input("Remote", RequiredSecretKind.KindId, settings: new() { ["endpoint"] = "https://b.test" }), Actor, Token));
+
+        var problem = Assert.Single(result!.Problems);
+        Assert.Equal("token", problem.Field);
+        Assert.StartsWith("Enter \"Token\" again", problem.Message, StringComparison.Ordinal);
+        Assert.Equal("token=t-old", (await WithServiceAsync(service => service.TestAsync(id, Token)))!.Message);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_SettingThatKeepsSecretsChanged_KeepsTheStoredSecret()
+    {
+        var id = (await WithServiceAsync(service => service.CreateAsync(
+            Input("Remote", RequiredSecretKind.KindId, settings: new() { ["endpoint"] = "https://a.test", ["label"] = "one" }, secrets: new() { ["token"] = "t-old" }),
+            Actor,
+            Token))).Credential!.Id;
+
+        var result = await WithServiceAsync(service => service.UpdateAsync(
+            id, Input("Remote", RequiredSecretKind.KindId, settings: new() { ["endpoint"] = "https://a.test", ["label"] = "two" }), Actor, Token));
+
+        Assert.Empty(result!.Problems);
+        Assert.Equal("token=t-old", (await WithServiceAsync(service => service.TestAsync(id, Token)))!.Message);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ValueTooLong_ReportsTheField()
+    {
+        var tooLong = new string('x', CredentialService.MaxValueLength + 1);
+
+        var result = await WithServiceAsync(service => service.CreateAsync(
+            Input("Hosted", "openai-compatible", settings: new() { ["baseUrl"] = "https://x.test/" + tooLong }, secrets: new() { ["apiKey"] = tooLong }),
+            Actor,
+            Token));
+
+        Assert.Null(result.Credential);
+        Assert.Contains(new CredentialProblem("baseUrl", "Enter at most 4000 characters."), result.Problems);
+        Assert.Contains(new CredentialProblem("apiKey", "Enter at most 4000 characters."), result.Problems);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ValueAtTheLimit_IsSaved()
+    {
+        var result = await WithServiceAsync(service => service.CreateAsync(
+            Input("Hosted", "openai-compatible", settings: new() { ["baseUrl"] = "https://x.test/v1" }, secrets: new() { ["apiKey"] = new string('k', CredentialService.MaxValueLength) }),
+            Actor,
+            Token));
+
+        Assert.Empty(result.Problems);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WorkspaceFull_IsRefused()
+    {
+        await QueryAsync(db =>
+        {
+            for (var i = 0; i < CredentialService.MaxPerWorkspace; i++)
+            {
+                db.Credentials.Add(new Credential { Id = Guid.NewGuid(), Name = $"C{i}", Kind = "echo" });
+            }
+
+            return db.SaveChangesAsync(Token);
+        });
+
+        var result = await WithServiceAsync(service => service.CreateAsync(Input("One more", "echo"), Actor, Token));
+
+        Assert.Null(result.Credential);
+        Assert.Contains(new CredentialProblem("name", "A workspace may have at most 100 credentials."), result.Problems);
     }
 
     [Theory]

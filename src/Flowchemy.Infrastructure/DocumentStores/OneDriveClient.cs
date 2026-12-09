@@ -29,6 +29,9 @@ public sealed class OneDriveClient(HttpClient http, IOptions<DocumentStoreOption
     /// <summary>The scope of a store that adds files.</summary>
     public const string ReadWriteScope = "offline_access Files.ReadWrite";
 
+    /// <summary>The largest JSON answer read from Microsoft, in bytes; a larger one is refused unread.</summary>
+    public const int MaxJsonBytes = 4 * 1024 * 1024;
+
     private readonly OneDriveOptions _app = options.Value.OneDrive;
 
     /// <summary>Whether the owner configured the app.</summary>
@@ -112,13 +115,71 @@ public sealed class OneDriveClient(HttpClient http, IOptions<DocumentStoreOption
             return null;
         }
 
-        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
-        return json.RootElement.TryGetProperty("owner", out var owner)
+        // The name is only shown with the store: an answer Flowchemy can't read leaves it out.
+        JsonDocument json;
+        try
+        {
+            json = await ReadJsonAsync(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DocumentStoreException)
+        {
+            return null;
+        }
+
+        using (json)
+        {
+            return json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("owner", out var owner)
             && owner.TryGetProperty("user", out var user)
             && user.TryGetProperty("displayName", out var name)
             && name.ValueKind == JsonValueKind.String
-                ? name.GetString()
-                : null;
+                    ? name.GetString()
+                    : null;
+        }
+    }
+
+    /// <summary>
+    /// Reads a JSON answer from Microsoft, at most <see cref="MaxJsonBytes"/>. An answer that is too large, breaks off
+    /// or isn't JSON becomes a <see cref="DocumentStoreException"/>, never an unhandled error.
+    /// </summary>
+    /// <param name="response">The response.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The parsed answer; the caller disposes it.</returns>
+    /// <exception cref="DocumentStoreException">The answer can't be read.</exception>
+    public static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        if (response.Content.Headers.ContentLength > MaxJsonBytes)
+        {
+            throw Unreadable();
+        }
+
+        try
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > MaxJsonBytes)
+                {
+                    throw Unreadable();
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            return JsonDocument.Parse(buffer.GetBuffer().AsMemory(0, (int)buffer.Length));
+        }
+        catch (Exception exception) when (exception is JsonException or HttpRequestException or IOException)
+        {
+            throw Unreadable();
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Unreachable();
+        }
     }
 
     /// <summary>The error for a provider that can't be reached.</summary>
@@ -160,7 +221,7 @@ public sealed class OneDriveClient(HttpClient http, IOptions<DocumentStoreOption
                 throw new DocumentStoreException(DocumentStoreError.Unavailable, $"OneDrive's sign-in service answered {(int)response.StatusCode}.");
             }
 
-            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
+            using var json = await ReadJsonAsync(response, cancellationToken).ConfigureAwait(false);
             var root = json.RootElement;
             var access = Text(root, "access_token");
             var refresh = Text(root, "refresh_token");
@@ -173,6 +234,8 @@ public sealed class OneDriveClient(HttpClient http, IOptions<DocumentStoreOption
             return new OneDriveTokens(access, refresh, scope.Split(' ').Any(part => part.EndsWith("Files.ReadWrite", StringComparison.OrdinalIgnoreCase)));
         }
     }
+
+    private static DocumentStoreException Unreadable() => new(DocumentStoreError.Unavailable, "OneDrive gave an answer Flowchemy can't read.");
 
     private static string? Text(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

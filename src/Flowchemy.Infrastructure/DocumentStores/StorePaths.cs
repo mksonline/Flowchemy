@@ -171,7 +171,9 @@ public static partial class StorePaths
             return $"\"{Shown(name)}\" can't start with a space or end with a space or a dot.";
         }
 
-        if (DeviceName().IsMatch(name))
+        // Windows ignores trailing spaces and dots of the part before the first dot: "con .txt" is CON too.
+        var dot = name.IndexOf('.', StringComparison.Ordinal);
+        if (DeviceName().IsMatch((dot < 0 ? name : name[..dot]).TrimEnd(' ', '.')))
         {
             return $"\"{Shown(name)}\" is a device name on Windows.";
         }
@@ -185,6 +187,6 @@ public static partial class StorePaths
     [GeneratedRegex(@"^\.[a-z0-9]{1,16}$", RegexOptions.CultureInvariant)]
     private static partial Regex FileType();
 
-    [GeneratedRegex(@"^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DeviceName();
 }

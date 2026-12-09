@@ -171,11 +171,20 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
         });
     }
 
-    /// <summary>Stamps new rows with the current workspace and refuses rows of any other workspace.</summary>
+    /// <summary>
+    /// Stamps new rows with the current workspace and refuses rows of any other workspace. Without a current
+    /// workspace, only new rows that name their workspace may be saved (first-run setup adds the Echo credential that
+    /// way); changing or deleting a workspace's rows needs that workspace to be the current one.
+    /// </summary>
     private void CheckWorkspaces()
     {
         foreach (var entry in ChangeTracker.Entries<IWorkspaceOwned>().Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
+            if (CurrentWorkspaceId is null && entry.State is not EntityState.Added)
+            {
+                throw new InvalidOperationException($"A {entry.Metadata.ClrType.Name} can't be changed or deleted without a current workspace.");
+            }
+
             if (entry.Entity.WorkspaceId == Guid.Empty)
             {
                 entry.Entity.WorkspaceId = CurrentWorkspaceId

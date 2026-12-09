@@ -346,14 +346,8 @@ public sealed class ProjectApiTests : IAsyncLifetime
         return ids;
     }
 
-    private async Task SetWorkflowAsync(Guid projectId, string workflowId, string document)
-    {
-        await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
-        var workflow = await db.Workflows.IgnoreQueryFilters().SingleAsync(row => row.ProjectId == projectId && row.WorkflowId == workflowId, TestContext.Current.CancellationToken);
-        workflow.Document = document;
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-    }
+    private Task SetWorkflowAsync(Guid projectId, string workflowId, string document) =>
+        _factory.SetWorkflowDocumentAsync(projectId, document, workflowId);
 
     private async Task AddWorkflowAsync(Guid projectId, string workflowId, string document)
     {
@@ -376,14 +370,23 @@ public sealed class ProjectApiTests : IAsyncLifetime
     // Fixed timestamps, so the order doesn't depend on the clock.
     private async Task SetUpdatedAtAsync(Dictionary<Guid, DateTime> updatedAt)
     {
-        await using var scope = _factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
-        foreach (var project in await db.Projects.IgnoreQueryFilters().ToListAsync(TestContext.Current.CancellationToken))
+        List<Guid> workspaces;
+        await using (var scope = _factory.Services.CreateAsyncScope())
         {
-            project.UpdatedAt = updatedAt[project.Id];
+            workspaces = await scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>().Projects.IgnoreQueryFilters()
+                .Select(project => project.WorkspaceId).Distinct().ToListAsync(TestContext.Current.CancellationToken);
         }
 
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        foreach (var workspace in workspaces)
+        {
+            await _factory.ChangeInWorkspaceAsync(workspace, async db =>
+            {
+                foreach (var project in await db.Projects.ToListAsync(TestContext.Current.CancellationToken))
+                {
+                    project.UpdatedAt = updatedAt[project.Id];
+                }
+            });
+        }
     }
 
     internal static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, string field)

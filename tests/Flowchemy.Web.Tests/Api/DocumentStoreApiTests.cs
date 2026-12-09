@@ -327,13 +327,7 @@ public sealed class DocumentStoreApiTests : IAsyncLifetime
         var store = await CreateAsync(Input("Docs"));
         var uses = await FlowchemyAppFactory.CreateProjectAsync(_client, "Uses it");
         await FlowchemyAppFactory.CreateProjectAsync(_client, "Plain");
-        await using (var scope = _factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>();
-            var workflow = await db.Workflows.IgnoreQueryFilters().SingleAsync(row => row.ProjectId == uses, Ct);
-            workflow.Document = "{\"nodes\":[{\"properties\":{\"store\":\"$store:docs\",\"file\":\"top.md\"}}]}";
-            await db.SaveChangesAsync(Ct);
-        }
+        await _factory.SetWorkflowDocumentAsync(uses, "{\"nodes\":[{\"properties\":{\"store\":\"$store:docs\",\"file\":\"top.md\"}}]}");
 
         var usage = await _client.GetFromJsonAsync<UsageDto>($"api/v1/document-stores/{store.Id}/usage", Ct);
 

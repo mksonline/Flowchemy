@@ -92,6 +92,33 @@ public sealed class FlowchemyDbContextTests : IDisposable
         Assert.Equal("Echo", Assert.Single(db.Credentials).Name);
     }
 
+    [Theory]
+    [InlineData(EntityState.Modified)]
+    [InlineData(EntityState.Deleted)]
+    public void SaveChanges_NoCurrentWorkspaceChangingAWorkspacesRow_IsRefused(EntityState state)
+    {
+        var workspace = _database.AddWorkspace();
+        var id = Guid.NewGuid();
+        using (var setup = _database.CreateContext(workspace))
+        {
+            setup.Credentials.Add(new Credential { Id = id, Name = "Echo", Kind = "echo" });
+            setup.SaveChanges();
+        }
+
+        using (var db = _database.CreateContext(null))
+        {
+            var row = new Credential { Id = id, WorkspaceId = workspace, Name = "Renamed", Kind = "echo" };
+            db.Credentials.Attach(row);
+            db.Entry(row).State = state;
+
+            var exception = Assert.Throws<InvalidOperationException>(() => db.SaveChanges());
+            Assert.Contains("without a current workspace", exception.Message, StringComparison.Ordinal);
+        }
+
+        using var check = _database.CreateContext(workspace);
+        Assert.Equal("Echo", Assert.Single(check.Credentials).Name);
+    }
+
     [Fact]
     public async Task SaveChanges_DuplicateCredentialName_IsRefusedInTheSameWorkspaceOnly()
     {

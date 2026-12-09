@@ -206,6 +206,50 @@ public sealed partial class AccountCodeStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Issue_WithinTheMinute_IsRefused()
+    {
+        await IssueAsync();
+
+        await Assert.ThrowsAsync<AccountCodeTooSoonException>(IssueAsync);
+        Assert.Equal(1, (await RowAsync()).SentInWindow);
+    }
+
+    [Fact]
+    public async Task Issue_SixthInTheHour_IsRefused()
+    {
+        for (var sent = 0; sent < AccountCodeStore.MaxPerHour; sent++)
+        {
+            await IssueAsync();
+            _host.Time.Advance(AccountCodeStore.MinInterval);
+        }
+
+        await Assert.ThrowsAsync<AccountCodeTooSoonException>(IssueAsync);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Issue_TwoRequestsAtOnce_OnlyOneGetsACode(bool sentBefore)
+    {
+        if (sentBefore)
+        {
+            await IssueAsync();
+            _host.Time.Advance(AccountCodeStore.MinInterval);
+        }
+
+        var results = await Task.WhenAll(TryIssueAsync(), TryIssueAsync());
+
+        Assert.Single(results, result => result is not null);
+        var row = await RowAsync();
+        Assert.Equal(sentBefore ? 2 : 1, row.SentInWindow);
+        Assert.True(await VerifyAsync(results.Single(result => result is not null)!));
+    }
+
+    [Fact]
+    public async Task VerifyNothing_AnyCode_Fails() =>
+        Assert.False(await StoreAsync(store => store.VerifyNothingAsync("123456", Ct)));
+
+    [Fact]
     public async Task CanSend_IsPerPurpose()
     {
         await IssueAsync();
@@ -286,6 +330,18 @@ public sealed partial class AccountCodeStoreTests : IAsyncLifetime
     private static string Wrong(string code) => code == "000000" ? "000001" : "000000";
 
     private Task<string> IssueAsync() => StoreAsync(store => store.IssueAsync(_userId, AccountCodePurposes.ResetPassword, Stamp, Ct));
+
+    private async Task<string?> TryIssueAsync()
+    {
+        try
+        {
+            return await IssueAsync();
+        }
+        catch (AccountCodeTooSoonException)
+        {
+            return null;
+        }
+    }
 
     private Task<bool> VerifyAsync(string code) => StoreAsync(store => store.VerifyAsync(_userId, AccountCodePurposes.ResetPassword, code, Stamp, Ct));
 
