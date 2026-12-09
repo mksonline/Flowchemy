@@ -79,7 +79,7 @@ public sealed class DocumentStoresTests : ClientTestContext
     [Fact]
     public void Render_ListPreference_ShowsARowPerStore()
     {
-        Preferences.Initialize(PreferencesDto.Default with { ProjectView = ProjectView.List });
+        Preferences.Initialize(PreferencesDto.Default with { ProjectView = ListView.List });
         Api.AddDocumentStore("Docs");
         Api.AddDocumentStore("Share", DocumentStoreKind.Network, "Team");
 

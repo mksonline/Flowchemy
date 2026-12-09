@@ -20,28 +20,12 @@ public sealed partial class DocumentStores
 
     private const string Subtitle = "Folders on this server, on network shares or in OneDrive that widgets read from, or add to, as $store:Name.";
 
-    private int _listVersion;
-
-    [Inject]
-    private UserPreferencesState Preferences { get; set; } = default!;
-
-    [Inject]
-    private IDialogService Dialogs { get; set; } = default!;
-
     [Inject]
     private ISnackbar Snackbar { get; set; } = default!;
 
     /// <summary>How the OneDrive sign-in ended, from its callback: connected, cancelled, expired or failed.</summary>
     [SupplyParameterFromQuery(Name = "onedrive")]
     public string? OneDriveOutcome { get; set; }
-
-    private DocumentStorePageDto? Result { get; set; }
-
-    private string SearchText { get; set; } = string.Empty;
-
-    private int CurrentPage { get; set; } = 1;
-
-    private ProjectView View { get; set; }
 
     /// <summary>The tile colour of a store's kind: blue for local, green for network, purple for OneDrive.</summary>
     /// <param name="store">The store.</param>
@@ -107,9 +91,6 @@ public sealed partial class DocumentStores
     };
 
     /// <inheritdoc />
-    protected override void OnInitialized() => View = Preferences.Current.ProjectView;
-
-    /// <inheritdoc />
     protected override Task LoadAsync()
     {
         switch (OneDriveOutcome)
@@ -136,25 +117,6 @@ public sealed partial class DocumentStores
     private static string DescriptionText(DocumentStoreDto store) => store.Description ?? "No description";
 
     private void Connect(DocumentStoreDto store) => Navigation.NavigateTo($"api/v1/document-stores/{store.Id}/connect", forceLoad: true);
-
-    private Task SearchAsync(string text)
-    {
-        SearchText = text;
-        CurrentPage = 1;
-        return RunAsync(ReloadAsync);
-    }
-
-    private Task GoToPageAsync(int page)
-    {
-        CurrentPage = page;
-        return RunAsync(ReloadAsync);
-    }
-
-    private Task ChangeViewAsync(ProjectView view) => RunAsync(() =>
-    {
-        View = view;
-        return Preferences.SaveAsync(new PreferencesChangeDto(ProjectView: view), PageToken);
-    });
 
     private async Task AddAsync()
     {
@@ -195,16 +157,7 @@ public sealed partial class DocumentStores
         });
     }
 
-    // Searches overlap while the user types; only the answer to the newest request is shown. The server serves the
-    // last page when the one asked for is gone (after a delete), so the page number follows its answer.
-    private async Task ReloadAsync()
-    {
-        var version = ++_listVersion;
-        var result = await Api.GetDocumentStoresAsync(SearchText, CurrentPage, PageSize, PageToken);
-        if (version == _listVersion)
-        {
-            Result = result;
-            CurrentPage = result.Page;
-        }
-    }
+    /// <inheritdoc />
+    protected override Task<DocumentStorePageDto> FetchAsync(string search, int page, CancellationToken cancellationToken) =>
+        Api.GetDocumentStoresAsync(search, page, PageSize, cancellationToken);
 }

@@ -10,7 +10,7 @@ namespace Flowchemy.Web.Client.Api;
 /// <param name="ProjectView">The new Projects view, or <see langword="null"/> to keep it.</param>
 public sealed record PreferencesChangeDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ThemeMode? Theme = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectView? ProjectView = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ListView? ProjectView = null)
 {
     /// <summary>Applies the change to a set of preferences.</summary>
     /// <param name="preferences">The preferences before the change.</param>

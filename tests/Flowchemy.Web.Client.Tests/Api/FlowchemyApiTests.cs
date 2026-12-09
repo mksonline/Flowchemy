@@ -149,10 +149,10 @@ public sealed class FlowchemyApiTests : IDisposable
     {
         _handler.Respond = _ => RecordingHandler.Text("{\"theme\":\"dark\",\"projectView\":\"list\"}", HttpStatusCode.OK);
 
-        var saved = await CreateApi("token-1").SavePreferencesAsync(new PreferencesChangeDto(Theme: ThemeMode.Dark, ProjectView: ProjectView.List), Token);
+        var saved = await CreateApi("token-1").SavePreferencesAsync(new PreferencesChangeDto(Theme: ThemeMode.Dark, ProjectView: ListView.List), Token);
 
         Assert.Equal("{\"theme\":\"dark\",\"projectView\":\"list\"}", Assert.Single(_handler.Requests).Body);
-        Assert.Equal(new PreferencesDto(ThemeMode.Dark, ProjectView.List), saved);
+        Assert.Equal(new PreferencesDto(ThemeMode.Dark, ListView.List), saved);
     }
 
     [Fact]

@@ -14,7 +14,7 @@ public sealed class UserPreferencesStateTests
     public void Current_New_IsTheDefaults()
     {
         Assert.Equal(PreferencesDto.Default, new UserPreferencesState(_api).Current);
-        Assert.Equal(new PreferencesDto(ThemeMode.Light, ProjectView.Tiles), PreferencesDto.Default);
+        Assert.Equal(new PreferencesDto(ThemeMode.Light, ListView.Tiles), PreferencesDto.Default);
     }
 
     [Fact]
@@ -43,14 +43,14 @@ public sealed class UserPreferencesStateTests
     public async Task SaveAsync_Change_ShowsAtOnceTellsListenersAndSendsOnlyTheChange()
     {
         var state = new UserPreferencesState(_api);
-        state.Initialize(PreferencesDto.Default with { ProjectView = ProjectView.List });
+        state.Initialize(PreferencesDto.Default with { ProjectView = ListView.List });
         var seen = new List<PreferencesDto>();
         state.Changed += () => seen.Add(state.Current);
         var change = new PreferencesChangeDto(Theme: ThemeMode.Dark);
 
         await state.SaveAsync(change, TestContext.Current.CancellationToken);
 
-        Assert.Equal([new PreferencesDto(ThemeMode.Dark, ProjectView.List)], seen);
+        Assert.Equal([new PreferencesDto(ThemeMode.Dark, ListView.List)], seen);
         Assert.Equal([change], _api.SavedPreferences);
     }
 

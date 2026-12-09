@@ -15,12 +15,12 @@
                 </div>
                 <FocusShortcut TargetId="search" />
                 <div class="view-toggle" role="group" aria-label="View">
-                    <MudIconButton Icon="@Icons.Material.Filled.GridView" Color="@(View == ProjectView.Tiles ? Color.Primary : Color.Default)"
-                                   Class="@(View == ProjectView.Tiles ? "selected" : null)" OnClick="() => ViewChanged.InvokeAsync(ProjectView.Tiles)"
-                                   aria-label="Show as tiles" aria-pressed="@(View == ProjectView.Tiles ? "true" : "false")" id="view-tiles" />
-                    <MudIconButton Icon="@Icons.Material.Filled.ViewList" Color="@(View == ProjectView.List ? Color.Primary : Color.Default)"
-                                   Class="@(View == ProjectView.List ? "selected" : null)" OnClick="() => ViewChanged.InvokeAsync(ProjectView.List)"
-                                   aria-label="Show as a list" aria-pressed="@(View == ProjectView.List ? "true" : "false")" id="view-list" />
+                    <MudIconButton Icon="@Icons.Material.Filled.GridView" Color="@(View == ListView.Tiles ? Color.Primary : Color.Default)"
+                                   Class="@(View == ListView.Tiles ? "selected" : null)" OnClick="() => ViewChanged.InvokeAsync(ListView.Tiles)"
+                                   aria-label="Show as tiles" aria-pressed="@(View == ListView.Tiles ? "true" : "false")" id="view-tiles" />
+                    <MudIconButton Icon="@Icons.Material.Filled.ViewList" Color="@(View == ListView.List ? Color.Primary : Color.Default)"
+                                   Class="@(View == ListView.List ? "selected" : null)" OnClick="() => ViewChanged.InvokeAsync(ListView.List)"
+                                   aria-label="Show as a list" aria-pressed="@(View == ListView.List ? "true" : "false")" id="view-list" />
                 </div>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OnAdd" Disabled="Busy" id="add">Add New</MudButton>
             </div>
@@ -44,7 +44,7 @@
         }
         else
         {
-            @if (View == ProjectView.Tiles)
+            @if (View == ListView.Tiles)
             {
                 <div class="tiles" id="tiles">@Tiles</div>
             }

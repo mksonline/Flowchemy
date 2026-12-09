@@ -14,6 +14,9 @@ public abstract class ApiPageBase : ComponentBase, IDisposable
 {
     private readonly CancellationTokenSource _cancellation = new();
 
+    // How many RunAsync calls are running; calls overlap when a search starts while another is still loading.
+    private int _running;
+
     /// <summary>The API client.</summary>
     [Inject]
     protected IFlowchemyApi Api { get; set; } = default!;
@@ -31,8 +34,11 @@ public abstract class ApiPageBase : ComponentBase, IDisposable
     /// </summary>
     protected IReadOnlyDictionary<string, string[]> Problems { get; set; } = new Dictionary<string, string[]>();
 
-    /// <summary>Whether a call is running; pages disable their buttons meanwhile so nothing is sent twice.</summary>
-    protected bool Busy { get; private set; }
+    /// <summary>
+    /// Whether a call is running; pages disable their buttons meanwhile so nothing is sent twice. When calls overlap it
+    /// stays set until the last one ends.
+    /// </summary>
+    protected bool Busy => _running > 0;
 
     /// <summary>Cancelled when the page goes away; pass it to every API call.</summary>
     protected CancellationToken PageToken { get; }
@@ -63,7 +69,8 @@ public abstract class ApiPageBase : ComponentBase, IDisposable
     protected abstract Task LoadAsync();
 
     /// <summary>
-    /// Runs API calls: clears <see cref="Error"/>, sets <see cref="Busy"/> meanwhile, turns a failed call into
+    /// Runs API calls: clears <see cref="Error"/> (unless another call is still running, whose failure stays shown), sets
+    /// <see cref="Busy"/> meanwhile, turns a failed call into
     /// <see cref="Error"/> (through <see cref="MessageFor"/>), and loads the sign-in page when the session expired.
     /// </summary>
     /// <param name="action">The calls to run.</param>
@@ -71,8 +78,10 @@ public abstract class ApiPageBase : ComponentBase, IDisposable
     protected async Task RunAsync(Func<Task> action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        Error = null;
-        Busy = true;
+        if (_running++ == 0)
+        {
+            Error = null;
+        }
 
         // Show the busy state now: when a dialog came first, the event handler has already paused once, so Blazor would
         // not render again until the calls are done, and the buttons would look enabled meanwhile.
@@ -95,7 +104,7 @@ public abstract class ApiPageBase : ComponentBase, IDisposable
         }
         finally
         {
-            Busy = false;
+            _running--;
         }
     }
 

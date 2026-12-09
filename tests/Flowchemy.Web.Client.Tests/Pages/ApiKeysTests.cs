@@ -45,7 +45,7 @@ public sealed class ApiKeysTests : ClientTestContext
     [Fact]
     public void Render_ListPreference_ShowsARowPerKey()
     {
-        Preferences.Initialize(PreferencesDto.Default with { ProjectView = ProjectView.List });
+        Preferences.Initialize(PreferencesDto.Default with { ProjectView = ListView.List });
         Api.AddApiKey("OpenAIKey", "Models");
         Api.AddApiKey("Stripe");
 
@@ -68,7 +68,7 @@ public sealed class ApiKeysTests : ClientTestContext
         cut.Find("#view-list").Click();
 
         Assert.NotNull(cut.Find("#list"));
-        Assert.Equal(ProjectView.List, Assert.Single(Api.SavedPreferences).ProjectView);
+        Assert.Equal(ListView.List, Assert.Single(Api.SavedPreferences).ProjectView);
     }
 
     [Fact]

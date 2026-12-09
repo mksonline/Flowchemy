@@ -2,8 +2,6 @@ using Flowchemy.Core.References;
 using Flowchemy.Core.Variables;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Components;
-using Microsoft.AspNetCore.Components;
-using MudBlazor;
 
 namespace Flowchemy.Web.Client.Pages;
 
@@ -19,22 +17,6 @@ public sealed partial class Variables
     public const int PageSize = Projects.PageSize;
 
     private const string Subtitle = "Values used in any widget's text as $var:Name: static ones you type here, runtime ones a run sets.";
-
-    private int _listVersion;
-
-    [Inject]
-    private UserPreferencesState Preferences { get; set; } = default!;
-
-    [Inject]
-    private IDialogService Dialogs { get; set; } = default!;
-
-    private VariablePageDto? Result { get; set; }
-
-    private string SearchText { get; set; } = string.Empty;
-
-    private int CurrentPage { get; set; } = 1;
-
-    private ProjectView View { get; set; }
 
     /// <summary>The tile colour of a variable: teal (<c>accent-1</c>) for static, orange (<c>accent-2</c>) for runtime.</summary>
     /// <param name="variable">The variable.</param>
@@ -54,12 +36,6 @@ public sealed partial class Variables
         return ReferenceSyntax.Variable.Reference(variable.Name);
     }
 
-    /// <inheritdoc />
-    protected override void OnInitialized() => View = Preferences.Current.ProjectView;
-
-    /// <inheritdoc />
-    protected override Task LoadAsync() => ReloadAsync();
-
     private static string KindLabel(VariableDto variable) => variable.Kind == VariableKind.Runtime ? "Runtime" : "Static";
 
     private static string TypeLabel(VariableDto variable) => variable.Type is { } type ? VariableTypes.Label(type) : "Set by a run";
@@ -70,25 +46,6 @@ public sealed partial class Variables
         "" => "(empty)",
         var value => value,
     };
-
-    private Task SearchAsync(string text)
-    {
-        SearchText = text;
-        CurrentPage = 1;
-        return RunAsync(ReloadAsync);
-    }
-
-    private Task GoToPageAsync(int page)
-    {
-        CurrentPage = page;
-        return RunAsync(ReloadAsync);
-    }
-
-    private Task ChangeViewAsync(ProjectView view) => RunAsync(() =>
-    {
-        View = view;
-        return Preferences.SaveAsync(new PreferencesChangeDto(ProjectView: view), PageToken);
-    });
 
     private async Task AddAsync()
     {
@@ -123,16 +80,7 @@ public sealed partial class Variables
         });
     }
 
-    // Searches overlap while the user types; only the answer to the newest request is shown. The server serves the
-    // last page when the one asked for is gone (after a delete), so the page number follows its answer.
-    private async Task ReloadAsync()
-    {
-        var version = ++_listVersion;
-        var result = await Api.GetVariablesAsync(SearchText, CurrentPage, PageSize, PageToken);
-        if (version == _listVersion)
-        {
-            Result = result;
-            CurrentPage = result.Page;
-        }
-    }
+    /// <inheritdoc />
+    protected override Task<VariablePageDto> FetchAsync(string search, int page, CancellationToken cancellationToken) =>
+        Api.GetVariablesAsync(search, page, PageSize, cancellationToken);
 }

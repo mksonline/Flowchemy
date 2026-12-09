@@ -2,9 +2,9 @@ using System.Text.Json.Serialization;
 
 namespace Flowchemy.Web.Client.Api;
 
-/// <summary>How the Projects page shows projects; JSON says <c>tiles</c> or <c>list</c>.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<ProjectView>))]
-public enum ProjectView
+/// <summary>How the list pages (projects, variables, API keys, document stores) show their items; JSON says <c>tiles</c> or <c>list</c>.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ListView>))]
+public enum ListView
 {
     /// <summary>Coloured tiles with the widgets each project uses.</summary>
     [JsonStringEnumMemberName("tiles")]

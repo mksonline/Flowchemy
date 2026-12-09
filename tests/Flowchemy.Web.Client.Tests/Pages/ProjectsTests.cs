@@ -55,7 +55,7 @@ public sealed class ProjectsTests : ClientTestContext
     [Fact]
     public void Render_ListPreference_ShowsATableRowPerProject()
     {
-        Preferences.Initialize(PreferencesDto.Default with { ProjectView = ProjectView.List });
+        Preferences.Initialize(PreferencesDto.Default with { ProjectView = ListView.List });
         var project = Api.AddProject("Hello World");
 
         var cut = RenderProjects();
@@ -76,8 +76,8 @@ public sealed class ProjectsTests : ClientTestContext
 
         Assert.NotNull(cut.Find("#list"));
         Assert.Equal("false", cut.Find("#view-tiles").GetAttribute("aria-pressed"));
-        Assert.Equal(ProjectView.List, Assert.Single(Api.SavedPreferences).ProjectView);
-        Assert.Equal(ProjectView.List, Preferences.Current.ProjectView);
+        Assert.Equal(ListView.List, Assert.Single(Api.SavedPreferences).ProjectView);
+        Assert.Equal(ListView.List, Preferences.Current.ProjectView);
     }
 
     [Fact]
@@ -143,6 +143,38 @@ public sealed class ProjectsTests : ClientTestContext
         older.SetResult(FakeFlowchemyApi.PageOf([new ProjectDto(Api.NextId(), "Stale", null, FakeFlowchemyApi.Now, FakeFlowchemyApi.Now, [])]));
 
         cut.WaitForAssertion(() => Assert.Contains("Newest", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Busy_OverlappingCalls_StaysUntilTheLastEndsAndKeepsAnEarlierError()
+    {
+        var answers = new ConcurrentQueue<TaskCompletionSource<ProjectPageDto>>();
+        Api.ProjectsAnswer = (_, _) =>
+        {
+            var answer = new TaskCompletionSource<ProjectPageDto>();
+            answers.Enqueue(answer);
+            return answer.Task;
+        };
+        var cut = RenderProjects();
+        Assert.True(answers.TryDequeue(out var initial));
+        initial.SetResult(FakeFlowchemyApi.PageOf([]));
+        var search = SearchField(cut);
+        _ = cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("a"));
+        _ = cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("ab"));
+        Assert.True(SpinWait.SpinUntil(() => answers.Count == 2, TimeSpan.FromSeconds(5)));
+        Assert.True(answers.TryDequeue(out var older));
+        Assert.True(answers.TryDequeue(out var newer));
+
+        // The older call fails while the newer one still runs: the page stays busy and shows the failure.
+        older.SetException(new ApiException("Flowchemy can't reach the server.", ApiException.Unreachable));
+        cut.WaitForAssertion(() => Assert.Contains("can't reach the server", cut.Markup, StringComparison.Ordinal));
+        Assert.True(cut.Find("#add").HasAttribute("disabled"));
+
+        // The newer call started after the failure was cleared, so its end leaves the failure shown, and only now is
+        // the page no longer busy.
+        newer.SetResult(FakeFlowchemyApi.PageOf([]));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("#add").HasAttribute("disabled")));
+        Assert.Contains("can't reach the server", cut.Markup, StringComparison.Ordinal);
     }
 
     [Fact]

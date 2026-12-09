@@ -54,7 +54,7 @@ public sealed class VariablesTests : ClientTestContext
     [Fact]
     public void Render_ListPreference_ShowsARowPerVariable()
     {
-        Preferences.Initialize(PreferencesDto.Default with { ProjectView = ProjectView.List });
+        Preferences.Initialize(PreferencesDto.Default with { ProjectView = ListView.List });
         Api.AddVariable("Count", "42");
         Api.AddVariable("Empty", string.Empty);
 
@@ -76,7 +76,7 @@ public sealed class VariablesTests : ClientTestContext
         cut.Find("#view-list").Click();
 
         Assert.NotNull(cut.Find("#list"));
-        Assert.Equal(ProjectView.List, Assert.Single(Api.SavedPreferences).ProjectView);
+        Assert.Equal(ListView.List, Assert.Single(Api.SavedPreferences).ProjectView);
     }
 
     [Fact]

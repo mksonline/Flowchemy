@@ -32,7 +32,7 @@ public sealed class PreferencesApiTests : IAsyncLifetime
     public async Task Put_Valid_IsKeptForTheUser()
     {
         var ct = TestContext.Current.CancellationToken;
-        var preferences = new PreferencesDto(ThemeMode.Dark, ProjectView.List);
+        var preferences = new PreferencesDto(ThemeMode.Dark, ListView.List);
 
         var response = await _client.PutAsJsonAsync("api/v1/preferences", preferences, ct);
 
@@ -48,9 +48,9 @@ public sealed class PreferencesApiTests : IAsyncLifetime
         await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesChangeDto(Theme: ThemeMode.Dark), ct);
 
         // A tab that still has the old theme changes only the view, so the theme set elsewhere stays.
-        var response = await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesChangeDto(ProjectView: ProjectView.List), ct);
+        var response = await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesChangeDto(ProjectView: ListView.List), ct);
 
-        var expected = new PreferencesDto(ThemeMode.Dark, ProjectView.List);
+        var expected = new PreferencesDto(ThemeMode.Dark, ListView.List);
         Assert.Equal(expected, await response.Content.ReadFromJsonAsync<PreferencesDto>(ct));
         Assert.Equal(expected, await _client.GetFromJsonAsync<PreferencesDto>("api/v1/preferences", ct));
     }
@@ -82,7 +82,7 @@ public sealed class PreferencesApiTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
 
-        await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesDto(ThemeMode.Dark, ProjectView.List), ct);
+        await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesDto(ThemeMode.Dark, ListView.List), ct);
 
         Assert.Equal(PreferencesDto.Default, await other.GetFromJsonAsync<PreferencesDto>("api/v1/preferences", ct));
     }

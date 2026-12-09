@@ -1,7 +1,5 @@
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Components;
-using Microsoft.AspNetCore.Components;
-using MudBlazor;
 
 namespace Flowchemy.Web.Client.Pages;
 
@@ -18,23 +16,6 @@ public sealed partial class Projects
     /// <summary>Projects per page: at most six, as the owner's design shows (Q12).</summary>
     public const int PageSize = 6;
 
-    private int _listVersion;
-
-    [Inject]
-    private UserPreferencesState Preferences { get; set; } = default!;
-
-    [Inject]
-    private IDialogService Dialogs { get; set; } = default!;
-
-    private ProjectPageDto? Result { get; set; }
-
-    private string SearchText { get; set; } = string.Empty;
-
-    private int CurrentPage { get; set; } = 1;
-
-    private ProjectView View { get; set; }
-
-
     /// <summary>The tile colour of a project: stable, and spread over <see cref="AccentCount"/> colours.</summary>
     /// <param name="project">The project.</param>
     /// <returns>A number from 0 to <see cref="AccentCount"/> − 1.</returns>
@@ -43,31 +24,6 @@ public sealed partial class Projects
         ArgumentNullException.ThrowIfNull(project);
         return ListPage.AccentOf(project.Id);
     }
-
-    /// <inheritdoc />
-    protected override void OnInitialized() => View = Preferences.Current.ProjectView;
-
-    /// <inheritdoc />
-    protected override Task LoadAsync() => ReloadAsync();
-
-    private Task SearchAsync(string text)
-    {
-        SearchText = text;
-        CurrentPage = 1;
-        return RunAsync(ReloadAsync);
-    }
-
-    private Task GoToPageAsync(int page)
-    {
-        CurrentPage = page;
-        return RunAsync(ReloadAsync);
-    }
-
-    private Task ChangeViewAsync(ProjectView view) => RunAsync(() =>
-    {
-        View = view;
-        return Preferences.SaveAsync(new PreferencesChangeDto(ProjectView: view), PageToken);
-    });
 
     private async Task AddAsync()
     {
@@ -111,16 +67,7 @@ public sealed partial class Projects
         });
     }
 
-    // Searches overlap while the user types; only the answer to the newest request is shown. The server serves the
-    // last page when the one asked for is gone (after a delete), so the page number follows its answer.
-    private async Task ReloadAsync()
-    {
-        var version = ++_listVersion;
-        var result = await Api.GetProjectsAsync(SearchText, CurrentPage, PageSize, PageToken);
-        if (version == _listVersion)
-        {
-            Result = result;
-            CurrentPage = result.Page;
-        }
-    }
+    /// <inheritdoc />
+    protected override Task<ProjectPageDto> FetchAsync(string search, int page, CancellationToken cancellationToken) =>
+        Api.GetProjectsAsync(search, page, PageSize, cancellationToken);
 }

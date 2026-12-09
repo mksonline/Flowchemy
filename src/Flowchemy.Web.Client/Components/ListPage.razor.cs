@@ -38,11 +38,11 @@ public sealed partial class ListPage
 
     /// <summary>Tiles or list.</summary>
     [Parameter]
-    public ProjectView View { get; set; }
+    public ListView View { get; set; }
 
     /// <summary>Called when the user switches the view.</summary>
     [Parameter]
-    public EventCallback<ProjectView> ViewChanged { get; set; }
+    public EventCallback<ListView> ViewChanged { get; set; }
 
     /// <summary>Called by Add New.</summary>
     [Parameter]

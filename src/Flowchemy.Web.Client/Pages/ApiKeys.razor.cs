@@ -1,8 +1,6 @@
 using Flowchemy.Core.References;
 using Flowchemy.Web.Client.Api;
 using Flowchemy.Web.Client.Components;
-using Microsoft.AspNetCore.Components;
-using MudBlazor;
 
 namespace Flowchemy.Web.Client.Pages;
 
@@ -23,22 +21,6 @@ public sealed partial class ApiKeys
     // A fixed mask: its length says nothing about the value's.
     private const string Mask = "••••••••••••";
 
-    private int _listVersion;
-
-    [Inject]
-    private UserPreferencesState Preferences { get; set; } = default!;
-
-    [Inject]
-    private IDialogService Dialogs { get; set; } = default!;
-
-    private ApiKeyPageDto? Result { get; set; }
-
-    private string SearchText { get; set; } = string.Empty;
-
-    private int CurrentPage { get; set; } = 1;
-
-    private ProjectView View { get; set; }
-
     /// <summary>The reference to write in a widget property, such as <c>$api:OpenAIKey</c>.</summary>
     /// <param name="key">The key.</param>
     /// <returns>The reference.</returns>
@@ -48,32 +30,7 @@ public sealed partial class ApiKeys
         return ReferenceSyntax.ApiKey.Reference(key.Name);
     }
 
-    /// <inheritdoc />
-    protected override void OnInitialized() => View = Preferences.Current.ProjectView;
-
-    /// <inheritdoc />
-    protected override Task LoadAsync() => ReloadAsync();
-
     private static string DescriptionText(ApiKeyDto key) => key.Description ?? "No description";
-
-    private Task SearchAsync(string text)
-    {
-        SearchText = text;
-        CurrentPage = 1;
-        return RunAsync(ReloadAsync);
-    }
-
-    private Task GoToPageAsync(int page)
-    {
-        CurrentPage = page;
-        return RunAsync(ReloadAsync);
-    }
-
-    private Task ChangeViewAsync(ProjectView view) => RunAsync(() =>
-    {
-        View = view;
-        return Preferences.SaveAsync(new PreferencesChangeDto(ProjectView: view), PageToken);
-    });
 
     private async Task AddAsync()
     {
@@ -108,16 +65,7 @@ public sealed partial class ApiKeys
         });
     }
 
-    // Searches overlap while the user types; only the answer to the newest request is shown. The server serves the
-    // last page when the one asked for is gone (after a delete), so the page number follows its answer.
-    private async Task ReloadAsync()
-    {
-        var version = ++_listVersion;
-        var result = await Api.GetApiKeysAsync(SearchText, CurrentPage, PageSize, PageToken);
-        if (version == _listVersion)
-        {
-            Result = result;
-            CurrentPage = result.Page;
-        }
-    }
+    /// <inheritdoc />
+    protected override Task<ApiKeyPageDto> FetchAsync(string search, int page, CancellationToken cancellationToken) =>
+        Api.GetApiKeysAsync(search, page, PageSize, cancellationToken);
 }

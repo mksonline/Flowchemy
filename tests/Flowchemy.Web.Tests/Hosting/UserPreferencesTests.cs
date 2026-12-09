@@ -22,7 +22,7 @@ public sealed class UserPreferencesTests
     public void Read_StoredDocument_GivesItsValues()
     {
         Assert.Equal(
-            new PreferencesDto(ThemeMode.Dark, ProjectView.List),
+            new PreferencesDto(ThemeMode.Dark, ListView.List),
             UserPreferences.Read("{\"theme\":\"dark\",\"projectView\":\"list\"}"));
     }
 
@@ -31,7 +31,7 @@ public sealed class UserPreferencesTests
     {
         // Before Q12 the preferences also kept a page size; documents stored then may still have it.
         Assert.Equal(
-            new PreferencesDto(ThemeMode.Dark, ProjectView.List),
+            new PreferencesDto(ThemeMode.Dark, ListView.List),
             UserPreferences.Read("{\"theme\":\"dark\",\"projectView\":\"list\",\"projectPageSize\":12}"));
     }
 
