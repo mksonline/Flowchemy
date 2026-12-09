@@ -15,6 +15,11 @@ namespace Flowchemy.Web.Api;
 /// </summary>
 internal static class ApiKeyEndpoints
 {
+    /// <summary>The most API keys a workspace may have.</summary>
+    public const int MaxPerWorkspace = 200;
+
+    private const string ProblemTitle = "The API key has problems.";
+
     /// <summary>Maps the API key endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     public static void MapApiKeyEndpoints(this RouteGroupBuilder api)
@@ -30,11 +35,6 @@ internal static class ApiKeyEndpoints
     private static ApiKeyDto ToDto(ApiKey key) => new(
         key.Id, key.Name, key.Description, ApiEndpoints.Utc(key.CreatedAt), ApiEndpoints.Utc(key.UpdatedAt), ApiEndpoints.Utc(key.ValueSetAt));
 
-    // Only the name and the description are searched: the value is never read to list keys.
-    private static bool Matches(ApiKey key, string text) =>
-        key.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
-        || (key.Description?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false);
-
     private static async Task<Results<ValidationProblem, Ok<ApiKeyPageDto>>> ListAsync(
         string? search, int? page, int? pageSize, FlowchemyDbContext db, CancellationToken cancellationToken)
     {
@@ -43,14 +43,16 @@ internal static class ApiKeyEndpoints
             return problem;
         }
 
-        var text = search?.Trim();
-        var matches = (await db.ApiKeys.AsNoTracking().ToListAsync(cancellationToken))
-            .Where(key => string.IsNullOrEmpty(text) || Matches(key, text))
-            .OrderBy(key => key.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(key => key.Id)
-            .ToList();
-        var (items, served, size) = ListPaging.Slice(matches, page, pageSize);
-        return TypedResults.Ok(new ApiKeyPageDto([.. items.Select(ToDto)], matches.Count, served, size));
+        // Only the name and the description are searched: the value is never read to list keys.
+        var (items, total, served, size) = await ListPaging.PageAsync(
+            db.ApiKeys,
+            search,
+            key => [key.Name, key.Description],
+            rows => rows.OrderBy(key => key.Name, StringComparer.OrdinalIgnoreCase).ThenBy(key => key.Id),
+            page,
+            pageSize,
+            cancellationToken);
+        return TypedResults.Ok(new ApiKeyPageDto([.. items.Select(ToDto)], total, served, size));
     }
 
     private static async Task<Results<NotFound, Ok<ApiKeyDto>>> GetAsync(Guid id, FlowchemyDbContext db, CancellationToken cancellationToken) =>
@@ -73,11 +75,12 @@ internal static class ApiKeyEndpoints
             errors["name"] = [NameInUse(input.Name)];
         }
 
+        await ApiEndpoints.CheckCapAsync(db.ApiKeys, MaxPerWorkspace, "API keys", errors, cancellationToken);
         CheckDescription(input.Description, errors);
         CheckValue(input.Value, errors);
         if (errors.Count > 0)
         {
-            return TypedResults.ValidationProblem(errors, title: "The API key has problems.");
+            return TypedResults.ValidationProblem(errors, title: ProblemTitle);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -85,21 +88,16 @@ internal static class ApiKeyEndpoints
         {
             Id = Guid.NewGuid(),
             Name = input.Name,
-            Description = Clean(input.Description),
+            Description = ApiEndpoints.Optional(input.Description),
             ProtectedValue = vault.Protect(input.Value),
             CreatedAt = now,
             UpdatedAt = now,
             ValueSetAt = now,
         };
         db.ApiKeys.Add(key);
-        try
+        if (await UniqueNames.SaveAsync(() => AuditAsync(AuditEventTypes.ApiKeyCreated, key, context, db, audit, cancellationToken), NameInUse(input.Name), ProblemTitle) is { } lost)
         {
-            await AuditAsync(AuditEventTypes.ApiKeyCreated, key, context, db, audit, cancellationToken);
-        }
-        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
-        {
-            // Another request created the name between the check and the save.
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = [NameInUse(input.Name)] }, title: "The API key has problems.");
+            return lost;
         }
 
         return TypedResults.Created($"/api/v1/api-keys/{key.Id}", ToDto(key));
@@ -124,11 +122,11 @@ internal static class ApiKeyEndpoints
 
         if (errors.Count > 0)
         {
-            return TypedResults.ValidationProblem(errors, title: "The API key has problems.");
+            return TypedResults.ValidationProblem(errors, title: ProblemTitle);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        key.Description = Clean(input.Description);
+        key.Description = ApiEndpoints.Optional(input.Description);
         if (input.Value is not null)
         {
             key.ProtectedValue = vault.Protect(input.Value);
@@ -172,11 +170,9 @@ internal static class ApiKeyEndpoints
 
     private static string NameInUse(string name) => $"An API key named \"{name}\" already exists.";
 
-    private static string? Clean(string? description) => string.IsNullOrWhiteSpace(description) ? null : description.Trim();
-
     private static void CheckDescription(string? description, Dictionary<string, string[]> errors)
     {
-        var text = Clean(description);
+        var text = ApiEndpoints.Optional(description);
         if (text?.Length > ApiKey.MaxDescriptionLength)
         {
             errors["description"] = [$"Keep the description to {ApiKey.MaxDescriptionLength} characters."];

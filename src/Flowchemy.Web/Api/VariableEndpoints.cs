@@ -11,6 +11,9 @@ namespace Flowchemy.Web.Api;
 /// <summary>Variables of the current workspace: <c>/api/v1/variables</c> (R1.38, owner decision Q18), listed a page at a time.</summary>
 internal static class VariableEndpoints
 {
+    /// <summary>The most variables a workspace may have.</summary>
+    public const int MaxPerWorkspace = 1000;
+
     /// <summary>Maps the variable endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     public static void MapVariableEndpoints(this RouteGroupBuilder api)
@@ -32,11 +35,6 @@ internal static class VariableEndpoints
         ApiEndpoints.Utc(variable.CreatedAt),
         ApiEndpoints.Utc(variable.UpdatedAt));
 
-    private static bool Matches(Variable variable, string text) =>
-        variable.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
-        || (variable.Value?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false);
-
-    // A workspace's variables are few enough to filter in memory, case-insensitive for every script, like projects.
     private static async Task<Results<ValidationProblem, Ok<VariablePageDto>>> ListAsync(
         string? search, int? page, int? pageSize, FlowchemyDbContext db, CancellationToken cancellationToken)
     {
@@ -45,14 +43,15 @@ internal static class VariableEndpoints
             return problem;
         }
 
-        var text = search?.Trim();
-        var matches = (await db.Variables.AsNoTracking().ToListAsync(cancellationToken))
-            .Where(variable => string.IsNullOrEmpty(text) || Matches(variable, text))
-            .OrderBy(variable => variable.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(variable => variable.Id)
-            .ToList();
-        var (items, served, size) = ListPaging.Slice(matches, page, pageSize);
-        return TypedResults.Ok(new VariablePageDto([.. items.Select(ToDto)], matches.Count, served, size));
+        var (items, total, served, size) = await ListPaging.PageAsync(
+            db.Variables,
+            search,
+            variable => [variable.Name, variable.Value],
+            rows => rows.OrderBy(variable => variable.Name, StringComparer.OrdinalIgnoreCase).ThenBy(variable => variable.Id),
+            page,
+            pageSize,
+            cancellationToken);
+        return TypedResults.Ok(new VariablePageDto([.. items.Select(ToDto)], total, served, size));
     }
 
     private static async Task<Results<NotFound, Ok<VariableDto>>> GetAsync(Guid id, FlowchemyDbContext db, CancellationToken cancellationToken) =>
@@ -127,22 +126,12 @@ internal static class VariableEndpoints
             : TypedResults.Ok(new UsageDto(await ReferenceUsage.ProjectsAsync(db, ReferenceSyntax.Variable, variable.Name, cancellationToken)));
     }
 
+    private const string ProblemTitle = "The variable has problems.";
+
     private static string NameInUse(string name) => $"A variable named \"{name}\" already exists.";
 
-    // Another request may take the name between the check and the save; the unique index refuses it, and the answer is
-    // the same problem as the check's.
-    private static async Task<ValidationProblem?> SaveAsync(FlowchemyDbContext db, string name, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            return null;
-        }
-        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = [NameInUse(name)] }, title: "The variable has problems.");
-        }
-    }
+    private static Task<ValidationProblem?> SaveAsync(FlowchemyDbContext db, string name, CancellationToken cancellationToken) =>
+        UniqueNames.SaveAsync(() => db.SaveChangesAsync(cancellationToken), NameInUse(name), ProblemTitle);
 
     private static void Apply(Variable variable, VariableInputDto input, DateTime now)
     {
@@ -171,6 +160,11 @@ internal static class VariableEndpoints
             errors["name"] = [NameInUse(input.Name)];
         }
 
+        if (id is null)
+        {
+            await ApiEndpoints.CheckCapAsync(db.Variables, MaxPerWorkspace, "variables", errors, cancellationToken);
+        }
+
         if (!Enum.IsDefined(input.Kind))
         {
             errors["kind"] = ["Choose static or runtime."];
@@ -188,6 +182,6 @@ internal static class VariableEndpoints
             errors["value"] = [ReservedSignMessage(sign)];
         }
 
-        return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors, title: "The variable has problems.");
+        return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors, title: ProblemTitle);
     }
 }

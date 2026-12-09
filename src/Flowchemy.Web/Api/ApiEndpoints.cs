@@ -4,6 +4,7 @@ using Flowchemy.Web.Hosting;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Flowchemy.Web.Api;
 
@@ -51,6 +52,31 @@ internal static class ApiEndpoints
     /// <param name="value">A UTC time from the database.</param>
     /// <returns>The same time with <see cref="DateTimeKind.Utc"/>.</returns>
     public static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+    /// <summary>An optional text as stored: trimmed, and blank text as no value.</summary>
+    /// <param name="text">The text from the request.</param>
+    /// <returns>The trimmed text, or <see langword="null"/> when it is missing or blank.</returns>
+    public static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>
+    /// Refuses a new row when the workspace already has <paramref name="max"/> of them: the lists are served from memory
+    /// (<see cref="ListPaging.PageAsync"/>), so each kind of row has a cap. The problem goes on the name field.
+    /// </summary>
+    /// <typeparam name="T">The row type.</typeparam>
+    /// <param name="rows">The workspace's rows.</param>
+    /// <param name="max">The cap.</param>
+    /// <param name="items">What the rows are, in words, such as "variables".</param>
+    /// <param name="errors">The request's problems, to add to.</param>
+    /// <param name="cancellationToken">Cancels the count.</param>
+    /// <returns>A task that completes when the rows are counted.</returns>
+    public static async Task CheckCapAsync<T>(IQueryable<T> rows, int max, string items, Dictionary<string, string[]> errors, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (await rows.CountAsync(cancellationToken) >= max)
+        {
+            errors["name"] = [$"A workspace may have at most {max} {items}. Delete some first."];
+        }
+    }
 
     /// <summary>Who makes the request, for the audit log.</summary>
     /// <param name="context">The request.</param>

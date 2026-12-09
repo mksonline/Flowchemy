@@ -31,7 +31,11 @@ internal static class ReferenceUsage
     /// <param name="document">The workflow document's JSON.</param>
     /// <param name="syntax">The reference's sign.</param>
     /// <param name="name">The resource's name.</param>
-    /// <returns><see langword="true"/> when a string value in the document refers to the resource.</returns>
+    /// <returns>
+    /// <see langword="true"/> when a string value in the document refers to the resource, or when the document has a
+    /// reference of this kind but can't be read (not JSON, or deeper than 64 levels): it may refer, and a delete warning
+    /// that names one project too many is better than none.
+    /// </returns>
     internal static bool RefersTo(string document, ReferenceSyntax syntax, string name)
     {
         // Cheap first: most workflows have no reference at all.
@@ -47,7 +51,7 @@ internal static class ReferenceUsage
         }
         catch (JsonException)
         {
-            return false;
+            return true;
         }
     }
 

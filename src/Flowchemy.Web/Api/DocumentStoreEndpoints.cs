@@ -30,6 +30,8 @@ internal static class DocumentStoreEndpoints
     /// <summary>The most stores a workspace may have.</summary>
     public const int MaxPerWorkspace = 200;
 
+    private const string ProblemTitle = "The document store has problems.";
+
     /// <summary>Maps the document store endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     public static void MapDocumentStoreEndpoints(this RouteGroupBuilder api)
@@ -76,14 +78,6 @@ internal static class DocumentStoreEndpoints
             options.Value.MaxFileBytes,
             StorePaths.DefaultFileTypes));
 
-    // Name, description, kind and location: the search finds a store by where it is too.
-    private static bool Matches(DocumentStore store, string text) =>
-        store.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
-        || (store.Description?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false)
-        || (store.Root?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false)
-        || store.Folder.Contains(text, StringComparison.OrdinalIgnoreCase)
-        || store.Kind.ToString().Contains(text, StringComparison.OrdinalIgnoreCase);
-
     private static async Task<Results<ValidationProblem, Ok<DocumentStorePageDto>>> ListAsync(
         string? search, int? page, int? pageSize, FlowchemyDbContext db, CancellationToken cancellationToken)
     {
@@ -92,14 +86,16 @@ internal static class DocumentStoreEndpoints
             return problem;
         }
 
-        var text = search?.Trim();
-        var matches = (await db.DocumentStores.AsNoTracking().ToListAsync(cancellationToken))
-            .Where(store => string.IsNullOrEmpty(text) || Matches(store, text))
-            .OrderBy(store => store.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(store => store.Id)
-            .ToList();
-        var (items, served, size) = ListPaging.Slice(matches, page, pageSize);
-        return TypedResults.Ok(new DocumentStorePageDto([.. items.Select(ToDto)], matches.Count, served, size));
+        // Name, description, kind and location: the search finds a store by where it is too.
+        var (items, total, served, size) = await ListPaging.PageAsync(
+            db.DocumentStores,
+            search,
+            store => [store.Name, store.Description, store.Root, store.Folder, store.Kind.ToString()],
+            rows => rows.OrderBy(store => store.Name, StringComparer.OrdinalIgnoreCase).ThenBy(store => store.Id),
+            page,
+            pageSize,
+            cancellationToken);
+        return TypedResults.Ok(new DocumentStorePageDto([.. items.Select(ToDto)], total, served, size));
     }
 
     private static async Task<Results<NotFound, Ok<DocumentStoreDto>>> GetAsync(Guid id, FlowchemyDbContext db, CancellationToken cancellationToken) =>
@@ -112,14 +108,10 @@ internal static class DocumentStoreEndpoints
         AuditLog audit, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var (errors, folder, types) = await ValidateAsync(input, null, db, roots, options.Value, cancellationToken);
-        if (await db.DocumentStores.CountAsync(cancellationToken) >= MaxPerWorkspace)
-        {
-            errors["name"] = [$"A workspace may have at most {MaxPerWorkspace} document stores."];
-        }
-
+        await ApiEndpoints.CheckCapAsync(db.DocumentStores, MaxPerWorkspace, "document stores", errors, cancellationToken);
         if (errors.Count > 0)
         {
-            return TypedResults.ValidationProblem(errors, title: "The document store has problems.");
+            return TypedResults.ValidationProblem(errors, title: ProblemTitle);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -147,7 +139,7 @@ internal static class DocumentStoreEndpoints
         var (errors, folder, types) = await ValidateAsync(input, store, db, roots, options.Value, cancellationToken);
         if (errors.Count > 0)
         {
-            return TypedResults.ValidationProblem(errors, title: "The document store has problems.");
+            return TypedResults.ValidationProblem(errors, title: ProblemTitle);
         }
 
         Apply(store, input, folder, types, roots, timeProvider.GetUtcNow().UtcDateTime);
@@ -297,7 +289,7 @@ internal static class DocumentStoreEndpoints
     private static void Apply(DocumentStore store, DocumentStoreInputDto input, string folder, IReadOnlyList<string> types, DocumentStoreRoots roots, DateTime now)
     {
         store.Name = input.Name;
-        store.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
+        store.Description = ApiEndpoints.Optional(input.Description);
         store.Root = store.Kind == StoreKind.OneDrive ? null : roots.Find(input.Root)!.Name;
         store.Folder = folder;
         store.IncludeSubfolders = input.IncludeSubfolders;
@@ -378,21 +370,9 @@ internal static class DocumentStoreEndpoints
 
     private static string NameInUse(string name) => $"A document store named \"{name}\" already exists.";
 
-    // Another request may take the name between the check and the save; the unique index refuses it, and the answer is
-    // the same problem as the check's.
-    private static async Task<ValidationProblem?> SaveAsync(
-        string type, DocumentStore store, HttpContext context, FlowchemyDbContext db, AuditLog audit, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await AuditAsync(type, store, context, db, audit, cancellationToken);
-            return null;
-        }
-        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = [NameInUse(store.Name)] }, title: "The document store has problems.");
-        }
-    }
+    private static Task<ValidationProblem?> SaveAsync(
+        string type, DocumentStore store, HttpContext context, FlowchemyDbContext db, AuditLog audit, CancellationToken cancellationToken) =>
+        UniqueNames.SaveAsync(() => AuditAsync(type, store, context, db, audit, cancellationToken), NameInUse(store.Name), ProblemTitle);
 
     // The audit log saves the change with its entry; the subject is the store's name.
     private static Task AuditAsync(string type, DocumentStore store, HttpContext context, FlowchemyDbContext db, AuditLog audit, CancellationToken cancellationToken)

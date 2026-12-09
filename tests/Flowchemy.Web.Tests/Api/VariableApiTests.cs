@@ -281,6 +281,30 @@ public sealed class VariableApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Usage_AnotherWorkspacesWorkflow_IsNotNamed()
+    {
+        var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
+        var audience = await CreateAsync("Audience", VariableKind.Static, "World");
+        var mine = await FlowchemyAppFactory.CreateProjectAsync(_client, "Mine");
+        var theirs = await FlowchemyAppFactory.CreateProjectAsync(other, "Theirs");
+        await SetMainWorkflowAsync(mine, Workflow("$var:Audience"));
+        await SetMainWorkflowAsync(theirs, Workflow("$var:Audience"));
+
+        var usage = await _client.GetFromJsonAsync<UsageDto>($"api/v1/variables/{audience.Id}/usage", Ct);
+
+        Assert.Equal(["Mine"], usage!.Projects);
+    }
+
+    [Fact]
+    public void RefersTo_DeeperThanTheJsonLimit_MayRefer()
+    {
+        // JsonDocument stops at 64 levels; a document it can't read counts as referring, so the delete warning shows.
+        var document = string.Concat(Enumerable.Repeat("{\"a\":", 70)) + "\"$var:Other\"" + new string('}', 70);
+
+        Assert.True(ReferenceUsage.RefersTo(document, ReferenceSyntax.Variable, "Audience"));
+    }
+
+    [Fact]
     public async Task Usage_Missing_Is404()
     {
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync($"api/v1/variables/{Guid.NewGuid()}/usage", Ct)).StatusCode);
@@ -291,7 +315,7 @@ public sealed class VariableApiTests : IAsyncLifetime
     [InlineData("{\"nodes\":[{\"properties\":{\"text\":\"Hi\"}}], \"note\":\"$var:Tone\"}", false)]
     [InlineData("{\"name\":\"$var:Audience is in a key's value\"}", true)]
     [InlineData("{\"$var:Audience\":1}", false)]
-    [InlineData("not json $var:Audience", false)]
+    [InlineData("not json $var:Audience", true)]
     [InlineData("{\"plain\":\"text\"}", false)]
     public void RefersTo_LooksAtTextValuesOnly(string document, bool expected)
     {

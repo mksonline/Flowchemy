@@ -24,6 +24,9 @@ internal static class ProjectEndpoints
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     }.GetTypeInfo(typeof(WorkflowDocument));
 
+    /// <summary>The most projects a workspace may have.</summary>
+    public const int MaxPerWorkspace = 1000;
+
     /// <summary>Maps the project endpoints.</summary>
     /// <param name="api">The <c>/api/v1</c> group.</param>
     public static void MapProjectEndpoints(this RouteGroupBuilder api)
@@ -44,13 +47,7 @@ internal static class ProjectEndpoints
         ProjectWidgets.Of(workflows, catalog),
         project.Category);
 
-    private static bool Matches(Project project, string text) =>
-        project.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
-        || (project.Description?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false)
-        || (project.Category?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false);
-
-    // The workspace's projects are few enough to filter in memory (case-insensitive for every script, unlike SQLite);
-    // only the served page's workflows are loaded, to list the widgets each project uses.
+    // Only the served page's workflows are loaded, to list the widgets each project uses.
     private static async Task<Results<ValidationProblem, Ok<ProjectPageDto>>> ListAsync(
         string? search, int? page, int? pageSize, FlowchemyDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken)
     {
@@ -59,18 +56,18 @@ internal static class ProjectEndpoints
             return problem;
         }
 
-        var text = search?.Trim();
-        var matches = (await db.Projects.AsNoTracking().ToListAsync(cancellationToken))
-            .Where(project => string.IsNullOrEmpty(text) || Matches(project, text))
-            .OrderByDescending(project => project.UpdatedAt)
-            .ThenBy(project => project.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(project => project.Id)
-            .ToList();
-        var (items, served, size) = ListPaging.Slice(matches, page, pageSize);
+        var (items, total, served, size) = await ListPaging.PageAsync(
+            db.Projects,
+            search,
+            project => [project.Name, project.Description, project.Category],
+            rows => rows.OrderByDescending(project => project.UpdatedAt).ThenBy(project => project.Name, StringComparer.OrdinalIgnoreCase).ThenBy(project => project.Id),
+            page,
+            pageSize,
+            cancellationToken);
         var ids = items.Select(project => project.Id).ToList();
         var workflows = (await db.Workflows.AsNoTracking().Where(workflow => ids.Contains(workflow.ProjectId)).ToListAsync(cancellationToken))
             .ToLookup(workflow => workflow.ProjectId);
-        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => ToDto(project, workflows[project.Id], catalog))], matches.Count, served, size));
+        return TypedResults.Ok(new ProjectPageDto([.. items.Select(project => ToDto(project, workflows[project.Id], catalog))], total, served, size));
     }
 
     private static async Task<Results<NotFound, Ok<ProjectDto>>> GetAsync(Guid id, FlowchemyDbContext db, IWidgetCatalog catalog, CancellationToken cancellationToken) =>
@@ -81,9 +78,11 @@ internal static class ProjectEndpoints
     private static async Task<Results<ValidationProblem, Created<ProjectDto>>> CreateAsync(
         ProjectInputDto input, FlowchemyDbContext db, IWidgetCatalog catalog, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        if (Validate(input) is { } problem)
+        var errors = Validate(input);
+        await ApiEndpoints.CheckCapAsync(db.Projects, MaxPerWorkspace, "projects", errors, cancellationToken);
+        if (errors.Count > 0)
         {
-            return problem;
+            return Problem(errors);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -91,8 +90,8 @@ internal static class ProjectEndpoints
         {
             Id = Guid.NewGuid(),
             Name = input.Name.Trim(),
-            Description = Normalize(input.Description),
-            Category = Normalize(input.Category),
+            Description = ApiEndpoints.Optional(input.Description),
+            Category = ApiEndpoints.Optional(input.Category),
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -119,14 +118,14 @@ internal static class ProjectEndpoints
             return TypedResults.NotFound();
         }
 
-        if (Validate(input) is { } problem)
+        if (Validate(input) is { Count: > 0 } errors)
         {
-            return problem;
+            return Problem(errors);
         }
 
         project.Name = input.Name.Trim();
-        project.Description = Normalize(input.Description);
-        project.Category = Normalize(input.Category);
+        project.Description = ApiEndpoints.Optional(input.Description);
+        project.Category = ApiEndpoints.Optional(input.Category);
         project.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(cancellationToken);
         return TypedResults.Ok(ToDto(project, project.Workflows, catalog));
@@ -149,7 +148,9 @@ internal static class ProjectEndpoints
         return TypedResults.NoContent();
     }
 
-    private static ValidationProblem? Validate(ProjectInputDto input)
+    private static ValidationProblem Problem(Dictionary<string, string[]> errors) => TypedResults.ValidationProblem(errors, title: "The project has problems.");
+
+    private static Dictionary<string, string[]> Validate(ProjectInputDto input)
     {
         var errors = new Dictionary<string, string[]>();
         if (input.Name?.Trim() is not { Length: > 0 and <= Project.MaxNameLength })
@@ -167,9 +168,6 @@ internal static class ProjectEndpoints
             errors["category"] = [$"Keep the category to {Project.MaxCategoryLength} characters."];
         }
 
-        return errors.Count == 0 ? null : TypedResults.ValidationProblem(errors, title: "The project has problems.");
+        return errors;
     }
-
-    // Blank text is stored as no value.
-    private static string? Normalize(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 }
