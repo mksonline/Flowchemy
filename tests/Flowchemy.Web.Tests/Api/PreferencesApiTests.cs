@@ -56,6 +56,34 @@ public sealed class PreferencesApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Put_EditorChoices_AreKeptWithTheOtherValues()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesChangeDto(Theme: ThemeMode.Dark), ct);
+        await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesChangeDto(WidgetPanel: WidgetPanelMode.Docked), ct);
+
+        var response = await _client.PutAsJsonAsync("api/v1/preferences", new PreferencesChangeDto(EditorView: EditorView.Expert), ct);
+
+        var expected = new PreferencesDto(ThemeMode.Dark, ListView.Tiles, WidgetPanelMode.Docked, EditorView.Expert);
+        Assert.Equal(expected, await response.Content.ReadFromJsonAsync<PreferencesDto>(ct));
+        Assert.Equal(expected, await _client.GetFromJsonAsync<PreferencesDto>("api/v1/preferences", ct));
+        var json = await _client.GetStringAsync("api/v1/preferences", ct);
+        Assert.Contains("\"widgetPanel\":\"docked\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"editorView\":\"expert\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Put_EditorValuesOutOfRange_Is400WithEachField()
+    {
+        using var content = new StringContent("{\"widgetPanel\":5,\"editorView\":9}", System.Text.Encoding.UTF8, "application/json");
+
+        var response = await _client.PutAsync("api/v1/preferences", content, TestContext.Current.CancellationToken);
+
+        var errors = await ProjectApiTests.AssertProblemAsync(response, "widgetPanel");
+        Assert.Equal("Choose the Designer or the Expert view.", errors.GetProperty("editorView")[0].GetString());
+    }
+
+    [Fact]
     public async Task Put_ValuesOutOfRange_Is400WithEachField()
     {
         using var content = new StringContent("{\"theme\":5,\"projectView\":9}", System.Text.Encoding.UTF8, "application/json");

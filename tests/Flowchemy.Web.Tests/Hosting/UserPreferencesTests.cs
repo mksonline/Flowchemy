@@ -36,6 +36,25 @@ public sealed class UserPreferencesTests
     }
 
     [Fact]
+    public void Read_EditorChoices_GivesThemAndOlderDocumentsGetTheirDefaults()
+    {
+        Assert.Equal(
+            new PreferencesDto(ThemeMode.Light, ListView.Tiles, WidgetPanelMode.Docked, EditorView.Expert),
+            UserPreferences.Read("{\"theme\":\"light\",\"projectView\":\"tiles\",\"widgetPanel\":\"docked\",\"editorView\":\"expert\"}"));
+        Assert.Equal(
+            new PreferencesDto(ThemeMode.Dark, ListView.List, WidgetPanelMode.Floating, EditorView.Designer),
+            UserPreferences.Read("{\"theme\":\"dark\",\"projectView\":\"list\"}"));
+    }
+
+    [Fact]
+    public void Problems_UndefinedEditorChoices_NameEachField()
+    {
+        var problems = UserPreferences.Problems(PreferencesDto.Default with { WidgetPanel = (WidgetPanelMode)7, EditorView = (EditorView)9 });
+
+        Assert.Equal(["widgetPanel", "editorView"], problems.Keys);
+    }
+
+    [Fact]
     public void Problems_Defaults_AreNone()
     {
         Assert.Empty(UserPreferences.Problems(PreferencesDto.Default));

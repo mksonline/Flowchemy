@@ -1,0 +1,84 @@
+/* A dotted canvas with a 24 px grid in either theme; the canvas module moves the dots with the world. */
+.canvas {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    outline: none;
+    background-color: var(--mud-palette-background);
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--mud-palette-text-secondary) 45%, transparent) 1px, transparent 1.5px);
+    background-size: 24px 24px;
+    cursor: default;
+    touch-action: none;
+}
+
+.canvas.panning {
+    cursor: grabbing;
+}
+
+.canvas.locked ::deep .card-header {
+    cursor: default;
+}
+
+.world {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+}
+
+.links {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.link {
+    cursor: pointer;
+    pointer-events: visiblePainted;
+}
+
+.link .hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 14px;
+    pointer-events: stroke;
+}
+
+.link .line {
+    fill: none;
+    stroke: color-mix(in srgb, var(--mud-palette-text-secondary) 80%, transparent);
+    stroke-width: 2px;
+}
+
+.link:hover .line,
+.link.selected .line {
+    stroke: var(--mud-palette-primary);
+    stroke-width: 3px;
+}
+
+::deep .link-preview {
+    fill: none;
+    stroke: var(--mud-palette-primary);
+    stroke-width: 2px;
+    stroke-dasharray: 6 4;
+}
+
+.link-delete {
+    position: absolute;
+    z-index: 3;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    transform: translate(-50%, -50%);
+    border: 1px solid var(--mud-palette-error);
+    border-radius: 50%;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-error);
+    font-size: 16px;
+    line-height: 20px;
+    cursor: pointer;
+}

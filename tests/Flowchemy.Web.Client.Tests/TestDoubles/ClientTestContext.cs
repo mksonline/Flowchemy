@@ -26,6 +26,8 @@ public abstract class ClientTestContext : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddMudServices();
         Services.AddSingleton<IFlowchemyApi>(Api);
+        Services.AddSingleton<IEditorApi>(Api);
+        Services.AddSingleton<Client.Editor.Properties.PropertyEditorRegistry>();
         Services.AddScoped<UserPreferencesState>();
         Services.AddSingleton<AntiforgeryStateProvider>(new FakeAntiforgery(AntiforgeryToken));
         Authorization = AddAuthorization();

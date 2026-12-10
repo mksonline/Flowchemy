@@ -7,7 +7,7 @@ namespace Flowchemy.Web.Client.Tests.TestDoubles;
 /// An in-memory <see cref="IFlowchemyApi"/> for page tests: it keeps the data the pages change, records every call
 /// with its cancellation token, fails a method on request, and hands out predictable ids and times.
 /// </summary>
-public sealed class FakeFlowchemyApi : IFlowchemyApi
+public sealed partial class FakeFlowchemyApi : IFlowchemyApi, IEditorApi
 {
     /// <summary>The time every created or changed item gets.</summary>
     public static readonly DateTime Now = new(2026, 11, 1, 9, 30, 0, DateTimeKind.Utc);

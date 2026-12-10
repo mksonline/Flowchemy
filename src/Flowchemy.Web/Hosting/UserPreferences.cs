@@ -58,6 +58,16 @@ internal sealed class UserPreferences(FlowchemyDbContext db)
             errors["projectView"] = ["Show projects as tiles or as a list."];
         }
 
+        if (!Enum.IsDefined(preferences.WidgetPanel))
+        {
+            errors["widgetPanel"] = ["Let the widget panel float or dock it."];
+        }
+
+        if (!Enum.IsDefined(preferences.EditorView))
+        {
+            errors["editorView"] = ["Choose the Designer or the Expert view."];
+        }
+
         return errors;
     }
 

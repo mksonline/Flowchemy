@@ -18,6 +18,7 @@ public static class ClientServiceCollectionExtensions
         services.AddScoped<FlowchemyApi>();
         services.AddScoped<IFlowchemyApi>(provider => provider.GetRequiredService<FlowchemyApi>());
         services.AddScoped<IEditorApi>(provider => provider.GetRequiredService<FlowchemyApi>());
+        services.AddSingleton<Editor.Properties.PropertyEditorRegistry>();
         services.AddScoped<UserPreferencesState>();
         return services;
     }

@@ -8,9 +8,13 @@ namespace Flowchemy.Web.Client.Api;
 /// </summary>
 /// <param name="Theme">The new theme, or <see langword="null"/> to keep it.</param>
 /// <param name="ProjectView">The new Projects view, or <see langword="null"/> to keep it.</param>
+/// <param name="WidgetPanel">The new widget panel mode, or <see langword="null"/> to keep it.</param>
+/// <param name="EditorView">The new editor view, or <see langword="null"/> to keep it.</param>
 public sealed record PreferencesChangeDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ThemeMode? Theme = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ListView? ProjectView = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ListView? ProjectView = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetPanelMode? WidgetPanel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EditorView? EditorView = null)
 {
     /// <summary>Applies the change to a set of preferences.</summary>
     /// <param name="preferences">The preferences before the change.</param>
@@ -18,6 +22,10 @@ public sealed record PreferencesChangeDto(
     public PreferencesDto ApplyTo(PreferencesDto preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        return new(Theme ?? preferences.Theme, ProjectView ?? preferences.ProjectView);
+        return new(
+            Theme ?? preferences.Theme,
+            ProjectView ?? preferences.ProjectView,
+            WidgetPanel ?? preferences.WidgetPanel,
+            EditorView ?? preferences.EditorView);
     }
 }

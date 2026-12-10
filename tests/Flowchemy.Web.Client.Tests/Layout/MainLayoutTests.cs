@@ -26,16 +26,17 @@ public sealed class MainLayoutTests : ClientTestContext
     }
 
     [Fact]
-    public void SettingsMenu_Opened_ShowsTheUserThenSecurityProfileAndSignOut()
+    public void SettingsMenu_Opened_ShowsTheUserThenSecurityProfileSettingsAndSignOut()
     {
         var cut = RenderLayout();
 
         cut.Find("button[aria-label=Settings]").Click();
 
         Assert.Equal($"Signed in as {UserName}", cut.Find("#account").TextContent);
-        Assert.Equal(["Security", "Profile", "Sign out"], cut.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
+        Assert.Equal(["Security", "Profile", "Settings", "Sign out"], cut.FindAll(".mud-menu-item").Select(item => item.TextContent.Trim()));
         Assert.Equal("settings/security", cut.Find("#menu-security").GetAttribute("href"));
         Assert.Equal("settings/profile", cut.Find("#menu-profile").GetAttribute("href"));
+        Assert.Equal("settings", cut.Find("#menu-settings").GetAttribute("href"));
     }
 
     [Fact]

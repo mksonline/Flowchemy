@@ -1,0 +1,134 @@
+using Flowchemy.Core.Descriptors;
+using Flowchemy.Core.Widgets;
+using Flowchemy.Web.Client.Components;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+
+namespace Flowchemy.Web.Client.Editor;
+
+/// <summary>
+/// A widget's card on the canvas (R1.27), rendered from its descriptor (golden rule 2): a header with the icon, the
+/// label (double-click to rename), the problems badge and remove; the Inputs section with the input ports on the left,
+/// named inputs and the basic properties; advanced properties under "Additional parameters" (Expert view) or as Auto
+/// chips (Designer view, R1.50); and the Output section with the output ports on the right. The canvas module finds
+/// the ports by their <c>data-port-in</c> and <c>data-port-out</c> attributes. The card renders again only when its
+/// widget, the session or its selection changed, so a large workflow stays smooth.
+/// </summary>
+public sealed partial class NodeCard
+{
+    private ElementReference _labelInput;
+    private bool _editingLabel;
+    private string _labelDraft = string.Empty;
+    private bool _focusLabel;
+    private bool _showAdvanced;
+    private (int Node, int Session, bool Selected, int Local) _rendered = (-1, -1, false, 0);
+    private int _local;
+
+    /// <summary>The widget.</summary>
+    [Parameter]
+    [EditorRequired]
+    public EditorNode Node { get; set; } = default!;
+
+    /// <summary>Whether the widget is selected.</summary>
+    [Parameter]
+    public bool Selected { get; set; }
+
+    /// <summary>The editor's shared state.</summary>
+    [CascadingParameter]
+    public EditorSession Session { get; set; } = default!;
+
+    private string CardClass => Selected ? "card selected" : "card";
+
+    private string Style => FormattableString.Invariant($"left: {Node.X}px; top: {Node.Y}px; --accent: {CategoryColors.Of(Node.Descriptor?.Category)};");
+
+    private string Icon => WidgetIcons.Find(Node.Descriptor?.Icon);
+
+    private IReadOnlyList<string> Problems => Session.Model.ProblemsOf(Node);
+
+    private IReadOnlyList<PropertyDescriptor> BasicProperties =>
+        [.. Node.Descriptor?.Properties.Where(property => property.Group == PropertyGroup.Basic) ?? []];
+
+    private IReadOnlyList<PropertyDescriptor> AdvancedProperties =>
+        [.. Node.Descriptor?.Properties.Where(property => property.Group == PropertyGroup.Advanced) ?? []];
+
+    /// <inheritdoc />
+    protected override bool ShouldRender()
+    {
+        var now = (Node.Revision, Session.Revision, Selected, _local);
+        if (now == _rendered)
+        {
+            return false;
+        }
+
+        _rendered = now;
+        return true;
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusLabel)
+        {
+            _focusLabel = false;
+            await _labelInput.FocusAsync();
+        }
+    }
+
+    private static string PortColor(string dataType) => $"--port: {CategoryColors.OfDataType(dataType)};";
+
+    private void Select() => Session.Selected = Node.Id;
+
+    private void Remove() => Session.Model.RemoveNode(Node.Id);
+
+    private void ToggleAdvanced()
+    {
+        _showAdvanced = !_showAdvanced;
+        _local++;
+    }
+
+    private void EditLabel()
+    {
+        _labelDraft = Node.DisplayName;
+        _editingLabel = true;
+        _focusLabel = true;
+        _local++;
+    }
+
+    private void LabelButtonKey(KeyboardEventArgs args)
+    {
+        if (args.Key is "Enter" or "F2")
+        {
+            EditLabel();
+        }
+    }
+
+    private void LabelKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            CommitLabel();
+        }
+        else if (args.Key == "Escape")
+        {
+            StopEditingLabel();
+        }
+    }
+
+    // Typing the widget's own name clears the label, so the card follows the widget's name.
+    private void CommitLabel()
+    {
+        if (!_editingLabel)
+        {
+            return;
+        }
+
+        Session.Model.SetLabel(Node.Id, _labelDraft.Trim() == Node.Descriptor?.Name ? null : _labelDraft);
+        StopEditingLabel();
+    }
+
+    private void StopEditingLabel()
+    {
+        _editingLabel = false;
+        _local++;
+    }
+}

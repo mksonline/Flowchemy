@@ -1,0 +1,291 @@
+/* A widget's card (R1.27): absolutely placed in the canvas world; the canvas module moves it while dragging. */
+.card {
+    position: absolute;
+    width: 300px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-top: 4px solid var(--accent);
+    border-radius: 8px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    font-size: 0.8125rem;
+    user-select: none;
+}
+
+.card.selected {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 1px;
+}
+
+.card-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 4px 6px 10px;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+    cursor: grab;
+}
+
+.card-header ::deep .card-icon {
+    color: var(--accent);
+}
+
+.label {
+    overflow: hidden;
+    max-width: 190px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: text;
+}
+
+.label-input {
+    width: 190px;
+    padding: 2px 4px;
+    border: 1px solid var(--mud-palette-primary);
+    border-radius: 4px;
+    background: var(--mud-palette-background);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+}
+
+.spacer {
+    flex: 1;
+}
+
+.section {
+    padding: 6px 10px 8px;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.section:last-child {
+    border-bottom: 0;
+}
+
+.section-title {
+    margin: 0 0 4px;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.port-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+}
+
+.port-row.out {
+    justify-content: flex-end;
+}
+
+/* Ports sit on the card's edge: inputs on the left, outputs on the right, coloured by data type. */
+.port,
+::deep .port {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--mud-palette-surface);
+    border-radius: 50%;
+    background: var(--port);
+    box-shadow: 0 0 0 1px var(--port);
+}
+
+.port.in {
+    margin-left: -17px;
+}
+
+.port.out {
+    margin-right: -17px;
+    cursor: crosshair;
+}
+
+::deep .port.compatible {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--port) 45%, transparent);
+}
+
+::deep .port.incompatible {
+    opacity: 0.3;
+}
+
+::deep .info {
+    color: var(--mud-palette-text-secondary);
+}
+
+::deep .field {
+    margin-top: 6px;
+}
+
+::deep .field-label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 2px;
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.75rem;
+}
+
+::deep .mud-input {
+    font-size: 0.8125rem;
+}
+
+.additional {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--mud-palette-primary);
+    font: inherit;
+    cursor: pointer;
+}
+
+::deep .autos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+::deep .auto .chip {
+    padding: 2px 8px;
+    border: 1px dashed var(--mud-palette-lines-inputs);
+    border-radius: 12px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+::deep .auto .auto-word {
+    margin-right: 4px;
+    color: var(--mud-palette-primary);
+    font-weight: 600;
+}
+
+::deep .auto .reveal {
+    max-width: 270px;
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--mud-palette-background-gray);
+    font-size: 0.75rem;
+}
+
+/* An input that takes several links: one row per named input or link, in order. */
+::deep .multi {
+    margin: 2px 0 4px 6px;
+}
+
+::deep .multi .entry {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 0 2px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: grab;
+}
+
+::deep .multi .entry.drop-target {
+    border-color: var(--mud-palette-primary);
+}
+
+::deep .multi .port.in.named {
+    margin-left: -25px;
+}
+
+::deep .multi .grip {
+    color: var(--mud-palette-text-secondary);
+}
+
+::deep .multi .entry-name {
+    font-weight: 600;
+}
+
+::deep .multi .entry-source {
+    overflow: hidden;
+    color: var(--mud-palette-text-secondary);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+::deep .multi .spacer {
+    flex: 1;
+}
+
+::deep .multi .entry-move {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--mud-palette-text-secondary);
+    cursor: pointer;
+}
+
+::deep .multi .entry-move:hover:not(:disabled) {
+    background: var(--mud-palette-action-default-hover);
+}
+
+::deep .multi .entry-move:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+::deep .multi .add-input {
+    padding: 2px 8px;
+    border: 1px dashed var(--mud-palette-primary);
+    border-radius: 12px;
+    background: none;
+    color: var(--mud-palette-primary);
+    font: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+::deep .multi .add-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+::deep .multi .name-input {
+    flex: 1;
+    min-width: 0;
+    padding: 3px 6px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: 4px;
+    background: var(--mud-palette-background);
+    color: inherit;
+    font: inherit;
+}
+
+::deep .multi .add-error {
+    color: var(--mud-palette-error);
+    font-size: 0.75rem;
+}
+
+::deep .multi .settings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-top: 6px;
+}

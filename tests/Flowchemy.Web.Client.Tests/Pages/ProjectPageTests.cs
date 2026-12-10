@@ -48,7 +48,7 @@ public sealed class ProjectPageTests : ClientTestContext
         Assert.True(cut.Find("button#save").HasAttribute("disabled"));
         Assert.NotNull(cut.Find("#empty-canvas"));
         Assert.Equal(
-            ["Add a widget", "Check the workflow", "Open the run panel"],
+            ["Close the widget panel", "Check the workflow", "Open the run panel"],
             new[] { "#add-widget", "#check", "#run" }.Select(id => cut.Find(id).GetAttribute("aria-label")));
         Assert.Equal(
             ["Zoom in", "Zoom out", "Fit view", "Lock positions"],
@@ -75,13 +75,8 @@ public sealed class ProjectPageTests : ClientTestContext
     }
 
     [Theory]
-    [InlineData("#add-widget", "The widget panel arrives in milestone M4 of this iteration.")]
-    [InlineData("#check", "Check arrives in milestone M9 of this iteration.")]
+    [InlineData("#check", "Check arrives in milestone M8 of this iteration.")]
     [InlineData("#run", "The run panel arrives in milestone M5 of this iteration.")]
-    [InlineData("#zoom-in", "Zoom arrives in milestone M4 of this iteration.")]
-    [InlineData("#zoom-out", "Zoom arrives in milestone M4 of this iteration.")]
-    [InlineData("#fit", "Fit view arrives in milestone M4 of this iteration.")]
-    [InlineData("#lock", "Locking positions arrives in milestone M4 of this iteration.")]
     public void CanvasButton_NotBuiltYet_SaysWhenItArrives(string id, string message)
     {
         var cut = RenderPage();
@@ -107,9 +102,9 @@ public sealed class ProjectPageTests : ClientTestContext
     [Theory]
     [InlineData("Import", "Import arrives in milestone M5 of this iteration.")]
     [InlineData("Export", "Export arrives in milestone M5 of this iteration.")]
-    [InlineData("Configuration", "Configuration arrives in milestone M7 of this iteration.")]
+    [InlineData("Configuration", "Configuration arrives in milestone M6 of this iteration.")]
     [InlineData("Duplicate", "Duplicate arrives in milestone M5 of this iteration.")]
-    [InlineData("Save as template", "Save as template arrives in milestone M9 of this iteration.")]
+    [InlineData("Save as template", "Save as template arrives in milestone M8 of this iteration.")]
     public void SettingsMenu_ActionNotBuiltYet_SaysWhenItArrives(string item, string message)
     {
         RenderHosts();
