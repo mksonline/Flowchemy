@@ -4,14 +4,3 @@
     gap: 6px;
     min-height: 32px;
 }
-
-.widget-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    color: var(--accent-ink, var(--accent, var(--mud-palette-primary)));
-    background: color-mix(in srgb, var(--accent, var(--mud-palette-primary)) 14%, transparent);
-}

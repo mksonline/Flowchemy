@@ -67,6 +67,17 @@
     stroke-dasharray: 6 4;
 }
 
+/* Snapped to an input, the preview turns into the link it will be: solid, in the input's colour. */
+::deep .link-preview.snapped {
+    stroke: var(--port, var(--mud-palette-primary));
+    stroke-width: 2.5px;
+    stroke-dasharray: none;
+}
+
+::deep .link-preview.refused {
+    stroke: var(--mud-palette-error);
+}
+
 .link-delete {
     position: absolute;
     z-index: 3;

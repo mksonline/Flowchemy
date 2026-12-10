@@ -113,8 +113,7 @@
 }
 
 .widget ::deep .widget-icon {
-    margin-top: 2px;
-    color: var(--accent);
+    --glyph-size: 28px;
 }
 
 .widget-text {

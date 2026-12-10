@@ -6,6 +6,12 @@
 const minZoom = 0.25;
 const maxZoom = 2;
 
+// How near an input, in screen pixels, a dragged link is pulled onto it; once snapped, it lets go only further out,
+// so the line doesn't flicker between neighbouring inputs.
+const snapReach = 56;
+const snapRelease = 76;
+const snapBias = 8;
+
 /**
  * Attaches the canvas behaviour to a canvas element.
  * @param {HTMLElement} root The canvas element; it contains `.world` with the cards and `svg.links`.
@@ -153,16 +159,97 @@ export function attach(root, dotnet, options) {
         return best;
     };
 
-    const markTargets = dataType => {
+    // Every input with its colour and whether the dragged output can link to it (the right data type, on another
+    // card); the ones it can't take are dimmed.
+    const startTargets = (dataType, node) => {
         const accepted = compatible[dataType] || [dataType];
-        for (const handle of root.querySelectorAll("[data-port-in]")) {
-            handle.classList.add(accepted.includes(handle.dataset.type) ? "compatible" : "incompatible");
+        return [...root.querySelectorAll("[data-port-in]")].map(handle => {
+            const ok = accepted.includes(handle.dataset.type) && handle.closest("[data-node]")?.dataset.node !== node;
+            handle.classList.add(ok ? "compatible" : "incompatible");
+            return { handle, row: handle.closest(".entry, .port-row"), ok, colour: getComputedStyle(handle).getPropertyValue("--port").trim() };
+        });
+    };
+
+    // Where the inputs and their rows are on screen, read when the drag starts and after a zoom, so a pointer move
+    // only compares numbers.
+    const measureTargets = link => {
+        for (const target of link.targets) {
+            const box = target.handle.getBoundingClientRect();
+            target.x = box.left + box.width / 2;
+            target.y = box.top + box.height / 2;
+            target.box = target.row?.getBoundingClientRect() ?? null;
         }
     };
 
+    // The input a link dropped here would go to: the one whose row the pointer is on, else the nearest within reach,
+    // keeping the current one until the pointer clearly leaves it. Inputs that can take the link win over nearer ones
+    // that can't; one that can't is returned only when nothing else is near, so the line can show it is refused.
+    const pick = (link, clientX, clientY) => {
+        const onRow = link.targets.find(target => target.box
+            && clientX >= target.box.left - 12 && clientX <= target.box.right && clientY >= target.box.top && clientY <= target.box.bottom);
+        if (onRow) {
+            return onRow;
+        }
+
+        let best = null;
+        let refused = null;
+        let bestDistance = Infinity;
+        let refusedDistance = Infinity;
+        for (const target of link.targets) {
+            const current = target === link.snap;
+            const distance = Math.hypot(target.x - clientX, target.y - clientY);
+            if (distance > (current ? snapRelease : snapReach)) {
+                continue;
+            }
+
+            // The current input counts as a little nearer, so it changes only when another is clearly nearer.
+            const score = distance - (current ? snapBias : 0);
+            if (target.ok && score < bestDistance) {
+                best = target;
+                bestDistance = score;
+            } else if (!target.ok && score < refusedDistance) {
+                refused = target;
+                refusedDistance = score;
+            }
+        }
+
+        return best || refused;
+    };
+
+    const setSnap = (link, target) => {
+        if (link.snap === target) {
+            return;
+        }
+
+        if (link.snap) {
+            link.snap.handle.classList.remove("snap", "refused");
+            link.snap.row?.classList.remove("snap-row");
+        }
+
+        link.snap = target;
+        link.preview.classList.toggle("snapped", !!target?.ok);
+        link.preview.classList.toggle("refused", !!target && !target.ok);
+        if (target) {
+            target.handle.classList.add(target.ok ? "snap" : "refused");
+            link.preview.style.setProperty("--port", target.colour);
+            if (target.ok && target.row) {
+                target.row.style.setProperty("--port", target.colour);
+                target.row.classList.add("snap-row");
+            }
+        }
+    };
+
+    // Draws the line being dragged: to the input it would snap to, or to the pointer.
+    const drawPreview = link => {
+        link.frame = 0;
+        setSnap(link, pick(link, link.pointerX, link.pointerY));
+        const end = link.snap?.ok ? toWorld(link.snap.x, link.snap.y) : toWorld(link.pointerX, link.pointerY);
+        link.preview.setAttribute("d", curve(link.start, end));
+    };
+
     const clearTargets = () => {
-        for (const handle of root.querySelectorAll(".compatible, .incompatible")) {
-            handle.classList.remove("compatible", "incompatible");
+        for (const element of root.querySelectorAll(".compatible, .incompatible, .snap, .refused, .snap-row, .source")) {
+            element.classList.remove("compatible", "incompatible", "snap", "refused", "snap-row", "source");
         }
     };
 
@@ -179,8 +266,18 @@ export function attach(root, dotnet, options) {
             const preview = document.createElementNS("http://www.w3.org/2000/svg", "path");
             preview.classList.add("link-preview");
             svg.appendChild(preview);
-            gesture = { kind: "link", node, port: portOut.dataset.portOut, start: centreOf(portOut), preview };
-            markTargets(portOut.dataset.type);
+            portOut.classList.add("source");
+            gesture = {
+                kind: "link",
+                node,
+                port: portOut.dataset.portOut,
+                start: centreOf(portOut),
+                preview,
+                targets: startTargets(portOut.dataset.type, node),
+                snap: null,
+                frame: 0,
+            };
+            measureTargets(gesture);
         } else if (handle && card && !locked && !event.target.closest("input, textarea, button, [role='button']")) {
             gesture = {
                 kind: "move",
@@ -232,7 +329,10 @@ export function attach(root, dotnet, options) {
                 moveCard(move);
             });
         } else {
-            gesture.preview.setAttribute("d", curve(gesture.start, toWorld(event.clientX, event.clientY)));
+            const link = gesture;
+            link.pointerX = event.clientX;
+            link.pointerY = event.clientY;
+            link.frame ||= requestAnimationFrame(() => drawPreview(link));
         }
     };
 
@@ -271,10 +371,18 @@ export function attach(root, dotnet, options) {
 
             dotnet.invokeMethodAsync("NodeMoved", done.node, left, top);
         } else {
+            cancelAnimationFrame(done.frame);
+            const snapped = pick(done, event.clientX, event.clientY);
             done.preview.remove();
             clearTargets();
-            const target = nearestInPort(event.clientX, event.clientY);
+            const target = snapped?.handle ?? nearestInPort(event.clientX, event.clientY);
             const targetNode = target?.closest("[data-node]")?.dataset.node;
+            if (snapped?.ok) {
+                // The input settles back from its snapped size; the class goes once the animation has played.
+                target.classList.add("linked");
+                setTimeout(() => target.classList.remove("linked"), 400);
+            }
+
             if (target && targetNode) {
                 dotnet.invokeMethodAsync("LinkDropped", done.node, done.port, targetNode, target.dataset.portIn, target.dataset.portName || null);
             }
@@ -307,6 +415,9 @@ export function attach(root, dotnet, options) {
         view.zoom = zoom;
         apply();
         notifyViewport();
+        if (gesture?.kind === "link") {
+            measureTargets(gesture);
+        }
     };
 
     root.addEventListener("pointerdown", onPointerDown);

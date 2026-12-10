@@ -1,7 +1,7 @@
 <div class="@CardClass" data-node="@Node.Id" style="@Style" @onclick="Select" @onclick:stopPropagation="true"
      role="group" aria-label="@($"{Node.DisplayName} widget")">
     <header class="card-header" data-drag-handle title="Drag to move">
-        <MudIcon Icon="@Icon" Size="Size.Small" Class="card-icon" />
+        <WidgetGlyph Icon="@Node.Descriptor?.Icon" Class="card-icon" />
         @if (_editingLabel)
         {
             <input class="label-input nodrag" @bind="_labelDraft" @bind:event="oninput" aria-label="Widget label" maxlength="100" id="@($"{Node.Id}-label")"

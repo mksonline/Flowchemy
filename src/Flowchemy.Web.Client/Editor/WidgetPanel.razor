@@ -39,7 +39,7 @@
                         <button type="button" class="widget" draggable="true" @key="widget.TypeId" data-widget="@widget.TypeId"
                                 @ondragstart="@(() => Session.DraggedWidget = widget.TypeId)" @onclick="@(() => OnAdd.InvokeAsync(widget.TypeId))"
                                 title="Click to add in the middle of the canvas, or drag onto it" style="@($"--accent: {CategoryColors.Of(widget.Category)};")">
-                            <MudIcon Icon="@Components.WidgetIcons.Find(widget.Icon)" Size="Size.Small" Class="widget-icon" />
+                            <WidgetGlyph Icon="@widget.Icon" Class="widget-icon" />
                             <span class="widget-text">
                                 <span class="widget-name">@widget.Name</span>
                                 @if (widget.Description is { } description)

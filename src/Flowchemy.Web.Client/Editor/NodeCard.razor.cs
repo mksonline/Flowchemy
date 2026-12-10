@@ -1,6 +1,5 @@
 using Flowchemy.Core.Descriptors;
 using Flowchemy.Core.Widgets;
-using Flowchemy.Web.Client.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
@@ -41,7 +40,6 @@ public sealed partial class NodeCard
 
     private string Style => FormattableString.Invariant($"left: {Node.X}px; top: {Node.Y}px; --accent: {CategoryColors.Of(Node.Descriptor?.Category)};");
 
-    private string Icon => WidgetIcons.Find(Node.Descriptor?.Icon);
 
     private IReadOnlyList<string> Problems => Session.Model.ProblemsOf(Node);
 

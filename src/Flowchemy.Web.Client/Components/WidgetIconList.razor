@@ -7,9 +7,7 @@
     {
         @foreach (var widget in Widgets.Take(Max))
         {
-            <span class="widget-icon" @key="widget.Type">
-                <MudIcon Icon="@WidgetIcons.Find(widget.Icon)" Title="@widget.Name" Size="Size.Small" />
-            </span>
+            <WidgetGlyph Icon="@widget.Icon" Title="@widget.Name" Class="widget-icon" @key="widget.Type" />
         }
 
         @if (Widgets.Count > Max)
