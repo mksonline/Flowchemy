@@ -398,6 +398,50 @@ public sealed class EditorModelTests
     }
 
     [Fact]
+    public void WidgetsTaking_TextOutput_ListsTheTypesWithAnInputForIt()
+    {
+        _model.Load(HelloWorld());
+
+        var widgets = _model.WidgetsTaking(At("llm.response"));
+
+        Assert.Contains(TestWidgets.TextOutput, widgets);
+        Assert.Contains(TestWidgets.PromptTemplate, widgets);
+        Assert.DoesNotContain(TestWidgets.TextInput, widgets);
+        Assert.DoesNotContain(TestWidgets.DocumentSink, widgets);
+    }
+
+    [Fact]
+    public void WidgetsTaking_UnknownOutput_IsEmpty()
+    {
+        _model.Load(HelloWorld());
+
+        Assert.Empty(_model.WidgetsTaking(At("llm.nothing")));
+        Assert.Empty(_model.WidgetsTaking(At("gone.text")));
+    }
+
+    [Fact]
+    public void AddLinked_AddsTheWidgetLinkedToItsFirstInputThatTakesTheOutput()
+    {
+        _model.Load(HelloWorld());
+
+        var node = _model.AddLinked(TestWidgets.TextOutput.TypeId, 100, 200, At("llm.response"));
+
+        Assert.Equal((96d, 192d), (node.X, node.Y));
+        Assert.Contains(new EditorLink(At("llm.response"), new PortAddress(node.Id, "text"), null), _model.Links);
+        Assert.True(_model.IsDirty);
+    }
+
+    [Fact]
+    public void AddLinked_TypeWithoutAnInputForTheOutput_ThrowsAndAddsNothing()
+    {
+        _model.Load(HelloWorld());
+
+        Assert.Throws<InvalidOperationException>(() => _model.AddLinked(TestWidgets.TextInput.TypeId, 0, 0, At("llm.response")));
+        Assert.Throws<InvalidOperationException>(() => _model.AddLinked(TestWidgets.TextOutput.TypeId, 0, 0, At("gone.text")));
+        Assert.Equal(4, _model.Nodes.Count);
+    }
+
+    [Fact]
     public void EditorLink_Key_IncludesTheName()
     {
         Assert.Equal("a.text>b.input", new EditorLink(At("a.text"), At("b.input"), null).Key);

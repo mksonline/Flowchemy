@@ -72,6 +72,9 @@ public sealed partial class NodeCard
         }
     }
 
+    // An input with no link yet is drawn hollow.
+    private string InPortClass(string port) => Session.Model.LinksInto(Node.Id, port).Count == 0 ? "port in open" : "port in";
+
     private static string PortColor(string dataType) => $"--port: {CategoryColors.OfDataType(dataType)};";
 
     private void Select() => Session.Selected = Node.Id;

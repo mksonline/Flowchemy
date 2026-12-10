@@ -304,6 +304,86 @@ public sealed class ProjectEditorTests : ClientTestContext
     }
 
     [Fact]
+    public async Task Canvas_LinkReleased_PickedWidgetIsAddedLinked()
+    {
+        Api.Workflows[_project.Id] = (1, EditorModelTests.HelloWorld());
+        var cut = RenderPage();
+        var canvas = cut.FindComponent<WorkflowCanvas>();
+
+        await cut.InvokeAsync(() => canvas.Instance.LinkReleased("llm", "response", 600, 300, 40, 50));
+
+        Assert.Equal("Add a widget that takes text", cut.Find("#link-picker .picker-head span").TextContent);
+        Assert.Contains("left: 40px; top: 50px;", cut.Find("#link-picker").GetAttribute("style"), StringComparison.Ordinal);
+        Assert.DoesNotContain(cut.FindAll("#link-picker .picker-item"), item => item.GetAttribute("data-widget") == TestWidgets.TextInput.TypeId);
+        cut.Find($"#link-picker [data-widget='{TestWidgets.TextOutput.TypeId}']").Click();
+
+        Assert.Empty(cut.FindAll("#link-picker"));
+        Assert.Equal(5, cut.FindAll(".card").Count);
+        Assert.Contains("LLM Chat · Response → Text Output · Text (text)", cut.FindAll("g[data-link]").Select(link => link.GetAttribute("data-label")));
+        Assert.Contains("selected", cut.Find("[data-node=text-output]").ClassName, StringComparison.Ordinal);
+        Assert.Equal("Unsaved changes", cut.Find("#save-state").TextContent);
+    }
+
+    [Fact]
+    public async Task Canvas_LinkPicker_SearchThenEnterAddsTheFirstWidget()
+    {
+        Api.Workflows[_project.Id] = (1, EditorModelTests.HelloWorld());
+        var cut = RenderPage();
+
+        await cut.InvokeAsync(() => cut.FindComponent<WorkflowCanvas>().Instance.LinkReleased("llm", "response", 600, 300, 40, 50));
+        cut.Find("#link-picker-search").Input("OUTPUT");
+        Assert.Equal([TestWidgets.TextOutput.TypeId], cut.FindAll("#link-picker .picker-item").Select(item => item.GetAttribute("data-widget")));
+        cut.Find("#link-picker-search").KeyDown("Enter");
+
+        Assert.Empty(cut.FindAll("#link-picker"));
+        Assert.Single(cut.FindAll("[data-node=text-output]"));
+    }
+
+    [Fact]
+    public async Task Canvas_LinkPicker_EscapeCloseDismissAndBackground_AddNothing()
+    {
+        Api.Workflows[_project.Id] = (1, EditorModelTests.HelloWorld());
+        var cut = RenderPage();
+        var canvas = cut.FindComponent<WorkflowCanvas>();
+        Task Open() => cut.InvokeAsync(() => canvas.Instance.LinkReleased("llm", "response", 600, 300, 40, 50));
+
+        await Open();
+        cut.Find("#link-picker").KeyDown("Escape");
+        Assert.Empty(cut.FindAll("#link-picker"));
+
+        await Open();
+        cut.Find("#link-picker .picker-close").Click();
+        Assert.Empty(cut.FindAll("#link-picker"));
+
+        await Open();
+        await cut.InvokeAsync(canvas.Instance.PickerDismissed);
+        Assert.Empty(cut.FindAll("#link-picker"));
+
+        await Open();
+        await cut.InvokeAsync(canvas.Instance.BackgroundClicked);
+        Assert.Empty(cut.FindAll("#link-picker"));
+        Assert.Equal(4, cut.FindAll(".card").Count);
+        Assert.Equal("All changes saved", cut.Find("#save-state").TextContent);
+    }
+
+    [Fact]
+    public void Canvas_Ports_HollowUntilLinkedAndOutputsTakeTheFocus()
+    {
+        Api.Workflows[_project.Id] = (1, EditorModelTests.HelloWorld());
+        var cut = RenderPage();
+        Assert.Empty(cut.FindAll(".port.in.open"));
+        var output = cut.Find("[data-node=greeting] [data-port-out]");
+        Assert.Equal(("0", "button"), (output.GetAttribute("tabindex"), output.GetAttribute("role")));
+
+        cut.FindAll("g[data-link]").Single(link => link.GetAttribute("data-to") == "llm.prompt").Click();
+        cut.Find("#link-delete").Click();
+
+        var input = cut.Find("[data-node=llm] [data-port-in]");
+        Assert.Contains("open", input.ClassName, StringComparison.Ordinal);
+        Assert.Equal("-1", input.GetAttribute("tabindex"));
+    }
+
+    [Fact]
     public void Canvas_ViewportChange_IsSavedButNotAChange()
     {
         Api.Workflows[_project.Id] = (1, EditorModelTests.HelloWorld());

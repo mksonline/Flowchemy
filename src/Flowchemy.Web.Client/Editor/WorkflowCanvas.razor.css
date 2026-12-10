@@ -93,3 +93,108 @@
     line-height: 20px;
     cursor: pointer;
 }
+
+/* The picker for a link dropped on the empty canvas: placed at the drop point, it lists the widgets that take the
+   output. The line stays drawn to the drop point while it is open. */
+.link-picker {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 260px;
+    padding: 8px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 10px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+    font-size: 0.8125rem;
+}
+
+.picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 4px;
+    color: var(--mud-palette-text-secondary);
+    font-weight: 600;
+}
+
+.picker-close {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.picker-close:hover {
+    background: var(--mud-palette-action-default-hover);
+}
+
+.picker-search {
+    padding: 5px 8px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: 6px;
+    background: var(--mud-palette-background);
+    color: inherit;
+    font: inherit;
+}
+
+.picker-search:focus {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: -1px;
+}
+
+.picker-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.picker-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 5px 6px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    --glyph-size: 26px;
+}
+
+.picker-item:hover,
+.picker-item:focus-visible {
+    outline: none;
+    background: var(--mud-palette-action-default-hover);
+}
+
+.picker-empty {
+    margin: 4px;
+    color: var(--mud-palette-text-secondary);
+}
+
+/* What a link joins, next to the pointer while it is over the link; the canvas module places it. */
+::deep .link-tip {
+    position: absolute;
+    z-index: 6;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--mud-palette-text-primary);
+    color: var(--mud-palette-surface);
+    font-size: 0.75rem;
+    white-space: nowrap;
+    pointer-events: none;
+}

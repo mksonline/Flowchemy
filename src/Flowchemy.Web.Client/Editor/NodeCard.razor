@@ -31,7 +31,8 @@
                 @foreach (var port in descriptor.Inputs)
                 {
                     <div class="port-row" @key="port.Id">
-                        <span class="port in" data-port-in="@port.Id" data-type="@port.DataType" title="@($"{port.Label}: takes {port.DataType}")"
+                        <span class="@InPortClass(port.Id)" data-port-in="@port.Id" data-type="@port.DataType" title="@($"{port.Label}: takes {port.DataType}")"
+                              tabindex="-1" aria-label="@($"{port.Label} input of {Node.DisplayName}")"
                               style="@PortColor(port.DataType)"></span>
                         <span class="port-label">@port.Label@(port.Required ? " *" : string.Empty)</span>
                         @if (port.Description is { } description)
@@ -91,6 +92,7 @@
                     <div class="port-row out" @key="port.Id">
                         <span class="port-label">@port.Label</span>
                         <span class="port out" data-port-out="@port.Id" data-type="@port.DataType" title="@($"{port.Label}: gives {port.DataType}. Drag to an input.")"
+                              tabindex="0" role="button" aria-label="@($"Link the {port.Label} output of {Node.DisplayName}: press Enter, then the arrow keys")"
                               style="@PortColor(port.DataType)"></span>
                     </div>
                 }

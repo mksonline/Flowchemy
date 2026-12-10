@@ -1,4 +1,5 @@
 using Flowchemy.Core.Data;
+using Flowchemy.Core.Descriptors;
 using Flowchemy.Core.Model;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -23,6 +24,10 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     private IJSObjectReference? _canvas;
     private DotNetObjectReference<WorkflowCanvas>? _self;
     private string? _selectedLink;
+    private LinkPicker? _picker;
+    private ElementReference _pickerSearch;
+    private string? _pickerQuery;
+    private bool _focusPicker;
     private bool _locked;
     private bool _disposed;
 
@@ -103,6 +108,34 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Opens the widget picker where a link from an output was dropped on the empty canvas: it lists the widgets that
+    /// can take the output, and the one picked is added there, already linked.
+    /// </summary>
+    /// <param name="fromNode">The source widget.</param>
+    /// <param name="fromPort">Its output port.</param>
+    /// <param name="worldX">The drop point on the canvas.</param>
+    /// <param name="worldY">The drop point on the canvas.</param>
+    /// <param name="left">The drop point from the canvas element's left edge, for the picker.</param>
+    /// <param name="top">The drop point from the canvas element's top edge, for the picker.</param>
+    [JSInvokable]
+    public void LinkReleased(string fromNode, string fromPort, double worldX, double worldY, double left, double top)
+    {
+        var from = new PortAddress(fromNode, fromPort);
+        _picker = new LinkPicker(from, Session.Model.WidgetsTaking(from), new CanvasPoint(worldX, worldY), new CanvasPoint(left, top));
+        _pickerQuery = null;
+        _focusPicker = true;
+        StateHasChanged();
+    }
+
+    /// <summary>Closes the widget picker; the module calls it for a press anywhere else on the canvas.</summary>
+    [JSInvokable]
+    public void PickerDismissed()
+    {
+        _picker = null;
+        StateHasChanged();
+    }
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
@@ -161,6 +194,11 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
         }
 
         await CallAsync("refresh");
+        if (_focusPicker && _picker is { Widgets.Count: > 0 })
+        {
+            _focusPicker = false;
+            await _pickerSearch.FocusAsync(preventScroll: true);
+        }
     }
 
     [Inject]
@@ -200,6 +238,73 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
         Add(typeId, point.X - 150, point.Y - 20);
     }
 
+    private async Task PickAsync(string typeId)
+    {
+        if (_picker is not { } picker)
+        {
+            return;
+        }
+
+        await ClosePickerAsync();
+        try
+        {
+            // The card's first input row sits about 60 px below its top edge, so the new input lands at the drop point.
+            Session.Selected = Session.Model.AddLinked(typeId, picker.World.X + 24, picker.World.Y - 60, picker.From).Id;
+        }
+        catch (InvalidOperationException exception)
+        {
+            await OnHint.InvokeAsync(exception.Message);
+        }
+    }
+
+    private string PickerTitle(LinkPicker picker)
+    {
+        var output = Session.Model.Find(picker.From.WidgetId)?.Descriptor?.Outputs.FirstOrDefault(port => port.Id == picker.From.PortId);
+        return $"Add a widget that takes {output?.DataType}";
+    }
+
+    private IEnumerable<WidgetDescriptor> PickerWidgets(LinkPicker picker) =>
+        string.IsNullOrWhiteSpace(_pickerQuery)
+            ? picker.Widgets
+            : picker.Widgets.Where(widget => widget.Name.Contains(_pickerQuery.Trim(), StringComparison.OrdinalIgnoreCase)
+                || (widget.Description?.Contains(_pickerQuery.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
+
+    private async Task PickerKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            await ClosePickerAsync();
+        }
+    }
+
+    // Enter in the search adds the first widget it shows.
+    private async Task SearchKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && _picker is { } picker && PickerWidgets(picker).FirstOrDefault() is { } first)
+        {
+            await PickAsync(first.TypeId);
+        }
+    }
+
+    private async Task ClosePickerAsync()
+    {
+        if (_picker is not null)
+        {
+            _picker = null;
+            await CallAsync("clearPending");
+        }
+    }
+
+    // How a link reads in its hover chip: "Greeting · Text → Prompt Template · greeting (text)".
+    private string LinkLabel(EditorLink link)
+    {
+        var source = Session.Model.Find(link.From.WidgetId);
+        var target = Session.Model.Find(link.To.WidgetId);
+        var output = source?.Descriptor?.Outputs.FirstOrDefault(port => port.Id == link.From.PortId);
+        var input = target?.Descriptor?.Inputs.FirstOrDefault(port => port.Id == link.To.PortId);
+        return $"{source?.DisplayName} · {output?.Label} → {target?.DisplayName} · {link.Name ?? input?.Label} ({output?.DataType})";
+    }
+
     private void SelectLink(EditorLink link)
     {
         _selectedLink = link.Key;
@@ -232,8 +337,9 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
 
     /// <summary>Clears the selection; the module calls it for a click on the background.</summary>
     [JSInvokable]
-    public void BackgroundClicked()
+    public async Task BackgroundClicked()
     {
+        await ClosePickerAsync();
         _selectedLink = null;
         Session.Selected = null;
         StateHasChanged();
@@ -259,3 +365,10 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
 /// <param name="X">The horizontal coordinate.</param>
 /// <param name="Y">The vertical coordinate.</param>
 public sealed record CanvasPoint(double X, double Y);
+
+/// <summary>The widget picker open for a link dropped on the empty canvas.</summary>
+/// <param name="From">The output the link comes from.</param>
+/// <param name="Widgets">The widget types that can take it.</param>
+/// <param name="World">The drop point on the canvas.</param>
+/// <param name="Screen">The drop point within the canvas element.</param>
+internal sealed record LinkPicker(PortAddress From, IReadOnlyList<WidgetDescriptor> Widgets, CanvasPoint World, CanvasPoint Screen);

@@ -15,8 +15,8 @@ const snapBias = 8;
 /**
  * Attaches the canvas behaviour to a canvas element.
  * @param {HTMLElement} root The canvas element; it contains `.world` with the cards and `svg.links`.
- * @param {any} dotnet The .NET object that receives NodeMoved, ViewportChanged, LinkDropped, BackgroundClicked and
- *     DeletePressed.
+ * @param {any} dotnet The .NET object that receives NodeMoved, ViewportChanged, LinkDropped, LinkReleased,
+ *     PickerDismissed, BackgroundClicked and DeletePressed.
  * @param {{ x: number, y: number, zoom: number, grid: number, locked: boolean, compatible: Record<string, string[]> }} options
  * @returns {object} The controller .NET calls back.
  */
@@ -28,6 +28,11 @@ export function attach(root, dotnet, options) {
     const grid = options.grid || 24;
     const compatible = options.compatible || {};
     let gesture = null;
+    // The line of a link dropped on the empty canvas, kept while .NET shows the widget picker for it.
+    let pending = null;
+    // The link under the pointer, with its ports marked and its chip shown.
+    let hovered = null;
+    const tip = root.querySelector(".link-tip");
     let notifyTimer = 0;
     let frame = 0;
 
@@ -98,6 +103,10 @@ export function attach(root, dotnet, options) {
     const refresh = () => {
         cancelAnimationFrame(frame);
         frame = 0;
+        if (hovered && !hovered.group.isConnected) {
+            unhover();
+        }
+
         for (const group of svg.querySelectorAll("g[data-link]")) {
             draw(group);
         }
@@ -253,10 +262,179 @@ export function attach(root, dotnet, options) {
         }
     };
 
+    const clearPending = () => {
+        pending?.remove();
+        pending = null;
+    };
+
+    // A link dropped away from every card: the line stays to the drop point and .NET offers the widgets that can
+    // take it, in a picker placed beside the point and kept inside the canvas.
+    const release = (link, clientX, clientY) => {
+        const box = root.getBoundingClientRect();
+        const point = toWorld(clientX, clientY);
+        link.preview.classList.remove("snapped", "refused");
+        link.preview.setAttribute("d", curve(link.start, point));
+        pending = link.preview;
+        const left = Math.max(8, Math.min(clientX - box.left + 12, root.clientWidth - 268));
+        const top = Math.max(8, Math.min(clientY - box.top - 24, root.clientHeight - 340));
+        dotnet.invokeMethodAsync("LinkReleased", link.node, link.port, point.x, point.y, left, top);
+    };
+
+    const unhover = () => {
+        if (hovered) {
+            for (const end of hovered.ends) {
+                end.classList.remove("link-end");
+            }
+
+            hovered = null;
+        }
+
+        if (tip) {
+            tip.hidden = true;
+        }
+    };
+
+    const placeTip = event => {
+        if (tip) {
+            const box = root.getBoundingClientRect();
+            // Beside the pointer, on its left near the canvas's right edge.
+            const left = event.clientX - box.left + 14;
+            tip.style.left = `${left + tip.offsetWidth > root.clientWidth - 8 ? left - 28 - tip.offsetWidth : left}px`;
+            tip.style.top = `${event.clientY - box.top + 14}px`;
+        }
+    };
+
+    // Over a link: its two ports grow and a chip says what it joins.
+    const onPointerOver = event => {
+        const group = gesture ? null : event.target.closest?.("g[data-link]");
+        if (group === hovered?.group) {
+            return;
+        }
+
+        unhover();
+        if (!group) {
+            return;
+        }
+
+        const [fromNode, fromPort] = split(group.dataset.from);
+        const [toNode, toPort] = split(group.dataset.to);
+        hovered = { group, ends: [outPort(fromNode, fromPort), inPort(toNode, toPort, group.dataset.name)].filter(end => end) };
+        for (const end of hovered.ends) {
+            end.classList.add("link-end");
+        }
+
+        if (tip) {
+            tip.textContent = group.dataset.label || "";
+            tip.hidden = !tip.textContent;
+            placeTip(event);
+        }
+    };
+
+    // Linking from the keyboard: Enter on a focused output, then the arrow keys go through the inputs that can take
+    // it (the line follows, the canvas pans to show each one, and each takes the focus so a screen reader names it);
+    // Enter links, Escape or Tab stops. With no input to go to, the widget picker opens beside the output.
+    const startKeyLink = portOut => {
+        unhover();
+        const node = portOut.closest("[data-node]").dataset.node;
+        const preview = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        preview.classList.add("link-preview");
+        svg.appendChild(preview);
+        portOut.classList.add("source");
+        const link = {
+            kind: "keys",
+            node,
+            port: portOut.dataset.portOut,
+            source: portOut,
+            start: centreOf(portOut),
+            preview,
+            targets: startTargets(portOut.dataset.type, node),
+            snap: null,
+            index: 0,
+        };
+        measureTargets(link);
+        const choices = link.targets.filter(target => target.ok).sort((a, b) => a.y - b.y || a.x - b.x);
+        if (choices.length === 0) {
+            clearTargets();
+            const box = portOut.getBoundingClientRect();
+            release(link, box.right + 80, box.top + box.height / 2);
+            return;
+        }
+
+        link.choices = choices.map(target => target.handle);
+        gesture = link;
+        chooseKeyTarget(link, 0);
+    };
+
+    const chooseKeyTarget = (link, index) => {
+        link.index = (index + link.choices.length) % link.choices.length;
+        const handle = link.choices[link.index];
+        let target = link.targets.find(candidate => candidate.handle === handle);
+        const box = root.getBoundingClientRect();
+        const margin = 60;
+        const dx = Math.max(0, box.left + margin - target.x) - Math.max(0, target.x - (box.right - margin));
+        const dy = Math.max(0, box.top + margin - target.y) - Math.max(0, target.y - (box.bottom - margin));
+        if (dx || dy) {
+            view.x += dx;
+            view.y += dy;
+            apply();
+            notifyViewport();
+            measureTargets(link);
+            target = link.targets.find(candidate => candidate.handle === handle);
+        }
+
+        setSnap(link, target);
+        link.preview.setAttribute("d", curve(link.start, toWorld(target.x, target.y)));
+        handle.focus({ preventScroll: true });
+    };
+
+    const endKeyLink = (link, commit) => {
+        gesture = null;
+        link.preview.remove();
+        const target = link.snap;
+        clearTargets();
+        link.source.focus({ preventScroll: true });
+        if (commit && target) {
+            target.handle.classList.add("linked");
+            setTimeout(() => target.handle.classList.remove("linked"), 400);
+            dotnet.invokeMethodAsync("LinkDropped", link.node, link.port, target.handle.closest("[data-node]").dataset.node,
+                target.handle.dataset.portIn, target.handle.dataset.portName || null);
+        }
+    };
+
+    const onKeyLinkKey = event => {
+        const link = gesture;
+        if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+            event.preventDefault();
+            chooseKeyTarget(link, link.index + 1);
+        } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+            event.preventDefault();
+            chooseKeyTarget(link, link.index - 1);
+        } else if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            endKeyLink(link, true);
+        } else if (event.key === "Escape") {
+            event.preventDefault();
+            endKeyLink(link, false);
+        } else if (event.key === "Tab") {
+            endKeyLink(link, false);
+        }
+    };
+
     const onPointerDown = event => {
         if (event.button !== 0) {
             return;
         }
+
+        if (gesture?.kind === "keys") {
+            endKeyLink(gesture, false);
+        }
+
+        if (pending && !event.target.closest(".link-picker")) {
+            clearPending();
+            dotnet.invokeMethodAsync("PickerDismissed");
+        }
+
+        unhover();
 
         const portOut = event.target.closest("[data-port-out]");
         const handle = event.target.closest("[data-drag-handle]");
@@ -272,6 +450,8 @@ export function attach(root, dotnet, options) {
                 node,
                 port: portOut.dataset.portOut,
                 start: centreOf(portOut),
+                startX: event.clientX,
+                startY: event.clientY,
                 preview,
                 targets: startTargets(portOut.dataset.type, node),
                 snap: null,
@@ -309,6 +489,10 @@ export function attach(root, dotnet, options) {
 
     const onPointerMove = event => {
         if (!gesture) {
+            if (hovered) {
+                placeTip(event);
+            }
+
             return;
         }
 
@@ -373,10 +557,16 @@ export function attach(root, dotnet, options) {
         } else {
             cancelAnimationFrame(done.frame);
             const snapped = pick(done, event.clientX, event.clientY);
-            done.preview.remove();
             clearTargets();
             const target = snapped?.handle ?? nearestInPort(event.clientX, event.clientY);
             const targetNode = target?.closest("[data-node]")?.dataset.node;
+            const onCard = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-node], .canvas-overlay");
+            if (!target && !onCard && Math.hypot(event.clientX - done.startX, event.clientY - done.startY) > 30) {
+                release(done, event.clientX, event.clientY);
+                return;
+            }
+
+            done.preview.remove();
             if (snapped?.ok) {
                 // The input settles back from its snapped size; the class goes once the animation has played.
                 target.classList.add("linked");
@@ -399,8 +589,20 @@ export function attach(root, dotnet, options) {
         zoomAt(event.clientX - box.left, event.clientY - box.top, Math.exp(-event.deltaY * 0.0015));
     };
 
-    // Delete removes the selection, except while typing in a field of a card.
+    // Delete removes the selection, except while typing in a field of a card; Enter on an output starts linking.
     const onKeyDown = event => {
+        if (gesture?.kind === "keys") {
+            onKeyLinkKey(event);
+            return;
+        }
+
+        const portOut = event.target.closest?.("[data-port-out]");
+        if (portOut && !gesture && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            startKeyLink(portOut);
+            return;
+        }
+
         if ((event.key === "Delete" || event.key === "Backspace")
             && !event.target.closest("input, textarea, select, [contenteditable='true'], .mud-popover")) {
             event.preventDefault();
@@ -426,6 +628,8 @@ export function attach(root, dotnet, options) {
     root.addEventListener("pointercancel", onPointerUp);
     root.addEventListener("wheel", onWheel, { passive: false });
     root.addEventListener("keydown", onKeyDown);
+    root.addEventListener("pointerover", onPointerOver);
+    root.addEventListener("pointerleave", unhover);
     const resized = new ResizeObserver(refreshSoon);
     resized.observe(world);
     const observeCards = () => {
@@ -475,6 +679,11 @@ export function attach(root, dotnet, options) {
         setLocked: value => {
             locked = !!value;
         },
+        /** Removes the line of a link dropped on the canvas, once its picker closes, and gives the canvas the focus. */
+        clearPending: () => {
+            clearPending();
+            root.focus({ preventScroll: true });
+        },
         /** Detaches every listener. */
         dispose: () => {
             clearTimeout(notifyTimer);
@@ -486,6 +695,8 @@ export function attach(root, dotnet, options) {
             root.removeEventListener("pointercancel", onPointerUp);
             root.removeEventListener("wheel", onWheel);
             root.removeEventListener("keydown", onKeyDown);
+            root.removeEventListener("pointerover", onPointerOver);
+            root.removeEventListener("pointerleave", unhover);
         },
     };
 }

@@ -331,6 +331,42 @@ public sealed partial class EditorModel
         return null;
     }
 
+    /// <summary>
+    /// Gets the first input of a widget type that an output can link to, for a widget added from a link dropped on
+    /// the canvas.
+    /// </summary>
+    /// <param name="descriptor">The widget type.</param>
+    /// <param name="dataType">The output's data type.</param>
+    /// <returns>The input, or <see langword="null"/> when none takes that type.</returns>
+    public PortDescriptor? InputTaking(WidgetDescriptor descriptor, string dataType) =>
+        descriptor.Inputs.FirstOrDefault(port => _dataTypes.CanLink(dataType, port.DataType));
+
+    /// <summary>Gets the widget types with an input that an output can link to, in catalog order.</summary>
+    /// <param name="from">The output port.</param>
+    /// <returns>The widget types; empty when the output is unknown.</returns>
+    public IReadOnlyList<WidgetDescriptor> WidgetsTaking(PortAddress from) =>
+        OutputOf(from) is { } output ? [.. _catalog.Values.Where(widget => InputTaking(widget, output.DataType) is not null)] : [];
+
+    /// <summary>
+    /// Adds a widget and links an output to its first input that takes it, as when a link is dropped on the empty
+    /// canvas and a widget is picked for it.
+    /// </summary>
+    /// <param name="typeId">A type the catalog offers.</param>
+    /// <param name="x">The left edge on the canvas.</param>
+    /// <param name="y">The top edge on the canvas.</param>
+    /// <param name="from">The output port to link.</param>
+    /// <returns>The new widget.</returns>
+    /// <exception cref="InvalidOperationException">The type is unknown, the workflow is full, or no input takes the output.</exception>
+    public EditorNode AddLinked(string typeId, double x, double y, PortAddress from)
+    {
+        var output = OutputOf(from) ?? throw new InvalidOperationException("That widget isn't on the canvas any more.");
+        var input = (_catalog.TryGetValue(typeId, out var descriptor) ? InputTaking(descriptor, output.DataType) : null)
+            ?? throw new InvalidOperationException($"The widget type {typeId} has no input that takes {output.DataType}.");
+        var node = AddNode(typeId, x, y);
+        _ = Connect(from, new PortAddress(node.Id, input.Id));
+        return node;
+    }
+
     /// <summary>Removes a link.</summary>
     /// <param name="link">The link.</param>
     public void RemoveLink(EditorLink link)
@@ -470,6 +506,9 @@ public sealed partial class EditorModel
             Touch(node);
         }
     }
+
+    private PortDescriptor? OutputOf(PortAddress from) =>
+        Find(from.WidgetId)?.Descriptor?.Outputs.FirstOrDefault(port => port.Id == from.PortId);
 
     /// <summary>Snaps a canvas coordinate to the grid.</summary>
     /// <param name="value">The coordinate.</param>

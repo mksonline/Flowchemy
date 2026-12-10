@@ -129,6 +129,24 @@
     box-shadow: 0 0 0 1px var(--port), 0 0 0 5px color-mix(in srgb, var(--port) 30%, transparent);
 }
 
+/* The two ends of the link under the pointer. */
+::deep .port.link-end {
+    transform: scale(1.45);
+    box-shadow: 0 0 0 1px var(--port), 0 0 0 5px color-mix(in srgb, var(--port) 30%, transparent);
+}
+
+/* An input with no link yet is hollow; a linked one is filled. */
+::deep .port.in.open {
+    border-color: var(--port);
+    background: var(--mud-palette-surface);
+}
+
+/* Ports take the keyboard focus for linking: Enter on an output, then the arrow keys through the inputs. */
+::deep .port:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 3px;
+}
+
 ::deep .port.compatible {
     box-shadow: 0 0 0 1px var(--port), 0 0 0 4px color-mix(in srgb, var(--port) 35%, transparent);
 }

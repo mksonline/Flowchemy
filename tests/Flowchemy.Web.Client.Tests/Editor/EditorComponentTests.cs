@@ -25,6 +25,19 @@ public sealed class EditorComponentTests : ClientTestContext
     }
 
     [Fact]
+    public async Task WorkflowCanvas_LinkReleasedFromAnOutputNothingTakes_SaysSo()
+    {
+        var model = new EditorModel([TestWidgets.TextInput]);
+        var source = model.AddNode(TestWidgets.TextInput.TypeId, 0, 0);
+        var cut = Render<WorkflowCanvas>(parameters => parameters.AddCascadingValue(new EditorSession(model, Guid.NewGuid())));
+
+        await cut.InvokeAsync(() => cut.Instance.LinkReleased(source.Id, "text", 0, 0, 0, 0));
+
+        Assert.Equal("No widget takes this output yet.", cut.Find("#link-picker .picker-empty").TextContent);
+        Assert.Empty(cut.FindAll("#link-picker-search"));
+    }
+
+    [Fact]
     public void NodeCard_RendersHeaderPortsAndBasicFields()
     {
         var cut = RenderCard("llm");

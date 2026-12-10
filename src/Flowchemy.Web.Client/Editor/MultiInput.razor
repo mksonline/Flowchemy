@@ -8,7 +8,8 @@
              @ondragenter="@(() => _over = index)" @ondragover:preventDefault="true" @ondrop="@(() => Drop(index))" @ondrop:stopPropagation="true">
             @if (entry.Name is { } name)
             {
-                <span class="port in named" data-port-in="@Port.Id" data-port-name="@name" data-type="@Port.DataType"
+                <span class="@(entry.Link is null ? "port in named open" : "port in named")" data-port-in="@Port.Id" data-port-name="@name" data-type="@Port.DataType"
+                      tabindex="-1" aria-label="@($"{name} input of {Node.DisplayName}")"
                       title="@($"{name}: takes {Port.DataType}")" style="@($"--port: {CategoryColors.OfDataType(Port.DataType)};")"></span>
             }
             <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Size="Size.Small" Class="grip" />
