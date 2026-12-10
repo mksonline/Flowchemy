@@ -1,6 +1,3 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Flowchemy.Core.Catalog;
 using Flowchemy.Core.Model;
 using Flowchemy.Core.Serialization;
@@ -16,14 +13,6 @@ namespace Flowchemy.Web.Api;
 /// <summary>Projects of the current workspace: <c>/api/v1/projects</c> (R1.13), listed a page at a time (DEC-029).</summary>
 internal static class ProjectEndpoints
 {
-    // The canonical settings of ProjectSerializer.Write (LF line endings, relaxed escaping), so the stored text is the
-    // same on every OS. Core has no workflow-level writer yet; M4 (workflow GET and PUT) consolidates this into one.
-    private static readonly JsonTypeInfo<WorkflowDocument> StoredWorkflow = (JsonTypeInfo<WorkflowDocument>)new JsonSerializerOptions(FlowchemyJsonContext.Default.Options)
-    {
-        NewLine = "\n",
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    }.GetTypeInfo(typeof(WorkflowDocument));
-
     /// <summary>The most projects a workspace may have.</summary>
     public const int MaxPerWorkspace = 1000;
 
@@ -100,7 +89,7 @@ internal static class ProjectEndpoints
             Id = Guid.NewGuid(),
             ProjectId = project.Id,
             WorkflowId = WorkflowDocument.MainId,
-            Document = JsonSerializer.Serialize(new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }, StoredWorkflow) + "\n",
+            Document = WorkflowSerializer.Write(new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }),
             Version = 1,
             UpdatedAt = now,
         });

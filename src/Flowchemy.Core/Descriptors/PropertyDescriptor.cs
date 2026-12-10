@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
 using Flowchemy.Core.Widgets;
 
@@ -41,4 +42,8 @@ public sealed record PropertyDescriptor
 
     /// <summary>For enums: the allowed values, in order.</summary>
     public IReadOnlyList<string>? Options { get; init; }
+
+    /// <summary>Whether the widget sends the value to a server, so it may hold <c>$api:</c> references (R1.39, R1.50).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SendsToServer { get; init; }
 }

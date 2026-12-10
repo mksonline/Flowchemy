@@ -94,6 +94,7 @@ public sealed record WidgetDescriptor
             Placeholder = attribute.Placeholder,
             Description = attribute.Description,
             Options = property.Kind == PropertyKind.Enum ? PropertyValues.EnumNames(property.ValueType) : null,
+            SendsToServer = attribute.SendsToServer,
         };
     }
 }

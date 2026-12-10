@@ -29,4 +29,16 @@ public static class Editors
 
     /// <summary>A key/value table; inferred for dictionaries of strings.</summary>
     public const string KeyValue = "key-value";
+
+    /// <summary>
+    /// An Expression field for math and conditions, kept apart from text (R1.49, DEC-046): set it on a
+    /// <see langword="string"/> property. It reads <c>$var:</c> names and step results, never <c>$api:</c> values.
+    /// </summary>
+    public const string Expression = "expression";
+
+    /// <summary>
+    /// A document store field that holds <c>$store:Name</c> (R1.40): set it on a <see langword="string"/> property, and
+    /// keep the path inside the store in a separate property.
+    /// </summary>
+    public const string Store = "store";
 }

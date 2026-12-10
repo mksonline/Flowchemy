@@ -50,6 +50,20 @@ public sealed class WidgetDescriptorTests
     }
 
     [Fact]
+    public void Create_ReferenceFields_MarksTheServerFieldAndTheStoreAndExpressionEditors()
+    {
+        var properties = WidgetDescriptor.Create<ReferenceFieldsWidget>().Properties.ToDictionary(property => property.Id);
+
+        Assert.True(properties["authorization"].SendsToServer);
+        Assert.Equal((Editors.Text, Editors.Store, Editors.Text, Editors.Expression), (properties["authorization"].Editor, properties["store"].Editor, properties["path"].Editor, properties["total"].Editor));
+        Assert.All(properties.Values.Where(property => property.Id != "authorization"), property => Assert.False(property.SendsToServer));
+        Assert.All(properties.Values, property => Assert.Equal("string", property.ValueType));
+        var json = JsonSerializer.Serialize(properties["authorization"], FlowchemyJsonContext.Default.Options);
+        Assert.Contains("\"sendsToServer\": true", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("sendsToServer", JsonSerializer.Serialize(properties["store"], FlowchemyJsonContext.Default.Options), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Create_EverythingWidget_DescribesItsPorts()
     {
         var descriptor = WidgetDescriptor.Create<EverythingWidget>();

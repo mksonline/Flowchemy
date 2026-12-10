@@ -17,6 +17,7 @@ namespace Flowchemy.Core.Serialization;
     AllowTrailingCommas = true,
     MaxDepth = ProjectReadOptions.MaxDepth)]
 [JsonSerializable(typeof(ProjectDocument))]
+[JsonSerializable(typeof(WorkflowDocument))]
 [JsonSerializable(typeof(WidgetDescriptor))]
 [JsonSerializable(typeof(IReadOnlyList<WidgetDescriptor>))]
 public sealed partial class FlowchemyJsonContext : JsonSerializerContext;

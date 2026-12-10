@@ -7,7 +7,7 @@ namespace Flowchemy.Core.Validation;
 
 /// <summary>
 /// Checks the structure of a parsed project file (<c>docs/WORKFLOW_FORMAT.md</c> §3) before it is deserialized:
-/// format and version, required fields, JSON types, id rules, duplicate ids and link syntax.
+/// format and version, required fields, JSON types, id rules, duplicate ids, link syntax and named inputs.
 /// </summary>
 internal static class ProjectStructureValidator
 {
@@ -17,8 +17,12 @@ internal static class ProjectStructureValidator
         ["$schema", "format", "formatVersion", "name", "description", "exportedAt", "exportedBy", "workflows"];
 
     private static readonly string[] WorkflowFields = ["id", "name", "widgets", "links", "viewport"];
-    private static readonly string[] WidgetFields = ["id", "type", "version", "label", "position", "properties"];
-    private static readonly string[] LinkFields = ["from", "to"];
+    private static readonly string[] WidgetFields = ["id", "type", "version", "label", "position", "properties", "inputs"];
+    private static readonly string[] LinkEnds = ["from", "to"];
+    private static readonly string[] LinkFields = ["from", "to", "name"];
+    private static readonly string[] InputFields = ["names", "combine", "ifSourceFails"];
+    private static readonly string[] CombineValues = ["list", "concatenate", "mergeByName", "zip"];
+    private static readonly string[] SourceFailureValues = ["wait", "continue", "stop"];
     private static readonly string[] PositionFields = ["x", "y"];
     private static readonly string[] ViewportFields = ["x", "y", "zoom"];
 
@@ -78,6 +82,15 @@ internal static class ProjectStructureValidator
         }
     }
 
+    /// <summary>
+    /// Adds every structural issue in a single workflow (<see cref="Serialization.WorkflowSerializer"/>) to
+    /// <paramref name="issues"/>; paths start at the workflow.
+    /// </summary>
+    /// <param name="root">The parsed workflow.</param>
+    /// <param name="issues">Receives the issues found.</param>
+    public static void ValidateWorkflowDocument(JsonNode? root, List<ValidationIssue> issues) =>
+        ValidateWorkflow(root, string.Empty, new HashSet<string>(StringComparer.Ordinal), issues);
+
     private static bool IsFlowchemyProject(JsonObject project) =>
         project["format"] is JsonValue format
         && format.GetValueKind() == JsonValueKind.String
@@ -87,7 +100,7 @@ internal static class ProjectStructureValidator
     {
         if (node is not JsonObject workflow)
         {
-            issues.Add(WrongType(path, "an object"));
+            issues.Add(WrongType(path.Length == 0 ? "the workflow" : path, "an object"));
             return;
         }
 
@@ -96,16 +109,17 @@ internal static class ProjectStructureValidator
         RequireString(workflow, "name", path, issues);
 
         var widgetIds = new HashSet<string>(StringComparer.Ordinal);
+        var inputNames = new Dictionary<PortAddress, HashSet<string>>();
         var widgets = RequireArray(workflow, "widgets", path, issues);
         for (var i = 0; widgets is not null && i < widgets.Count; i++)
         {
-            ValidateWidget(widgets[i], $"{path}.widgets[{i}]", widgetIds, issues);
+            ValidateWidget(widgets[i], Join(path, $"widgets[{i}]"), widgetIds, inputNames, issues);
         }
 
         var links = RequireArray(workflow, "links", path, issues);
         for (var i = 0; links is not null && i < links.Count; i++)
         {
-            ValidateLink(links[i], $"{path}.links[{i}]", widgetIds, issues);
+            ValidateLink(links[i], Join(path, $"links[{i}]"), widgetIds, inputNames, issues);
         }
 
         var viewport = OptionalObject(workflow, "viewport", path, issues);
@@ -119,7 +133,8 @@ internal static class ProjectStructureValidator
         }
     }
 
-    private static void ValidateWidget(JsonNode? node, string path, HashSet<string> widgetIds, List<ValidationIssue> issues)
+    private static void ValidateWidget(
+        JsonNode? node, string path, HashSet<string> widgetIds, Dictionary<PortAddress, HashSet<string>> inputNames, List<ValidationIssue> issues)
     {
         if (node is not JsonObject widget)
         {
@@ -142,9 +157,87 @@ internal static class ProjectStructureValidator
             RequireNumber(position, "x", positionPath, issues);
             RequireNumber(position, "y", positionPath, issues);
         }
+
+        var inputs = OptionalObject(widget, "inputs", path, issues);
+        if (inputs is not null && widget["id"] is JsonValue id && id.GetValueKind() == JsonValueKind.String)
+        {
+            foreach (var (port, settings) in inputs)
+            {
+                ValidateInput(id.GetValue<string>(), port, settings, Join(path, $"inputs.{port}"), inputNames, issues);
+            }
+        }
     }
 
-    private static void ValidateLink(JsonNode? node, string path, HashSet<string> widgetIds, List<ValidationIssue> issues)
+    private static void ValidateInput(
+        string widgetId, string port, JsonNode? node, string path, Dictionary<PortAddress, HashSet<string>> inputNames, List<ValidationIssue> issues)
+    {
+        if (!Identifiers.IsValidPortId(port))
+        {
+            issues.Add(Error(IssueCodes.InvalidFieldValue, path, $"\"{port}\" isn't a valid input port id.", "Use the port id from the widget, for example \"input\"."));
+            return;
+        }
+
+        if (node is null || AsObject(node, path, issues) is not { } settings)
+        {
+            if (node is null)
+            {
+                issues.Add(WrongType(path, "an object"));
+            }
+
+            return;
+        }
+
+        ReportUnknownFields(settings, InputFields, path, issues);
+        OptionalChoice(settings, "combine", CombineValues, path, issues);
+        OptionalChoice(settings, "ifSourceFails", SourceFailureValues, path, issues);
+        if (settings["names"] is not { } namesNode)
+        {
+            return;
+        }
+
+        var namesPath = Join(path, "names");
+        if (namesNode is not JsonArray names)
+        {
+            issues.Add(WrongType(namesPath, "an array"));
+            return;
+        }
+
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < names.Count; i++)
+        {
+            var namePath = $"{namesPath}[{i}]";
+            if (names[i] is not JsonValue value || value.GetValueKind() != JsonValueKind.String)
+            {
+                issues.Add(WrongType(namePath, "a string"));
+            }
+            else if (!Identifiers.IsValidPortId(value.GetValue<string>()))
+            {
+                issues.Add(Error(
+                    IssueCodes.InvalidFieldValue,
+                    namePath,
+                    $"\"{value.GetValue<string>()}\" isn't a valid input name.",
+                    "Start with a lowercase letter, then use letters and digits only, for example \"tone\"."));
+            }
+            else if (!declared.Add(value.GetValue<string>()))
+            {
+                issues.Add(Error(IssueCodes.DuplicateId, namePath, $"The input name \"{value.GetValue<string>()}\" is used more than once.", "Rename one of them."));
+            }
+        }
+
+        inputNames[new PortAddress(widgetId, port)] = declared;
+    }
+
+    private static void OptionalChoice(JsonObject parent, string name, string[] choices, string parentPath, List<ValidationIssue> issues)
+    {
+        if (parent[name] is { } node
+            && (node.GetValueKind() != JsonValueKind.String || Array.IndexOf(choices, node.GetValue<string>()) < 0))
+        {
+            issues.Add(WrongType(Join(parentPath, name), $"one of {string.Join(", ", choices.Select(choice => $"\"{choice}\""))}"));
+        }
+    }
+
+    private static void ValidateLink(
+        JsonNode? node, string path, HashSet<string> widgetIds, Dictionary<PortAddress, HashSet<string>> inputNames, List<ValidationIssue> issues)
     {
         if (node is not JsonObject link)
         {
@@ -153,7 +246,8 @@ internal static class ProjectStructureValidator
         }
 
         ReportUnknownFields(link, LinkFields, path, issues);
-        foreach (var end in LinkFields)
+        PortAddress? target = null;
+        foreach (var end in LinkEnds)
         {
             var text = RequireString(link, end, path, issues);
             if (text is null)
@@ -178,6 +272,29 @@ internal static class ProjectStructureValidator
                     $"\"{text}\" refers to widget \"{address.WidgetId}\", which isn't in this workflow.",
                     "Check the widget ids in this workflow."));
             }
+            else if (end == "to")
+            {
+                target = address;
+            }
+        }
+
+        if (link["name"] is not { } nameNode)
+        {
+            return;
+        }
+
+        var namePath = Join(path, "name");
+        if (nameNode.GetValueKind() != JsonValueKind.String)
+        {
+            issues.Add(WrongType(namePath, "a string"));
+        }
+        else if (target is { } input && !(inputNames.TryGetValue(input, out var names) && names.Contains(nameNode.GetValue<string>())))
+        {
+            issues.Add(Error(
+                IssueCodes.InvalidLink,
+                namePath,
+                $"\"{input}\" has no named input \"{nameNode.GetValue<string>()}\".",
+                $"Add it to the widget's \"inputs.{input.PortId}.names\", or remove the link's name."));
         }
     }
 

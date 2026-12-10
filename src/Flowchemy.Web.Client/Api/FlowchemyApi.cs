@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Flowchemy.Core.Descriptors;
 using Microsoft.AspNetCore.Components.Forms;
 
 namespace Flowchemy.Web.Client.Api;
@@ -11,7 +12,7 @@ namespace Flowchemy.Web.Client.Api;
 /// </summary>
 /// <param name="http">An HTTP client whose base address is the app's origin.</param>
 /// <param name="antiforgery">Supplies the page's antiforgery token.</param>
-public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antiforgery) : IFlowchemyApi
+public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antiforgery) : IFlowchemyApi, IEditorApi
 {
     /// <summary>The header the server reads the antiforgery token from.</summary>
     public const string AntiforgeryHeader = "X-XSRF-TOKEN";
@@ -232,6 +233,22 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
     /// <inheritdoc />
     public Task SignOutAsync(CancellationToken cancellationToken) =>
         SendAsync(HttpMethod.Post, "account/sign-out", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<WidgetDescriptor>> GetWidgetsAsync(CancellationToken cancellationToken) =>
+        SendAsync<IReadOnlyList<WidgetDescriptor>>(HttpMethod.Get, "widgets", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<WorkflowDto> GetWorkflowAsync(Guid projectId, string workflowId, CancellationToken cancellationToken) =>
+        SendAsync<WorkflowDto>(HttpMethod.Get, $"projects/{projectId}/workflows/{Uri.EscapeDataString(workflowId)}", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<WorkflowSavedDto> SaveWorkflowAsync(Guid projectId, WorkflowSaveDto save, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(save);
+        return SendAsync<WorkflowSavedDto>(
+            HttpMethod.Put, $"projects/{projectId}/workflows/{Uri.EscapeDataString(save.Document.Id)}", Json(save), cancellationToken);
+    }
 
     private static JsonContent Json<T>(T value) => JsonContent.Create(value, options: JsonSerializerOptions.Web);
 

@@ -12,7 +12,7 @@ public sealed class WidgetCatalogTests
     // The sample widgets of this assembly plus the shared ones in the TestKit.
     private static readonly string[] SampleTypeIds =
     [
-        "test.everything", "test.failing", "test.limits", "test.refusing", "test.shouting",
+        "test.everything", "test.failing", "test.limits", "test.reference-fields", "test.refusing", "test.shouting",
         "test.text-source", "test.timing-out", "test.validating", "test.waiting",
     ];
 

@@ -67,6 +67,20 @@ public sealed class ProjectStructureTests
         ["link without dot"] = (p => FirstLink(p)["from"] = "a-out", IssueCodes.InvalidLink, "workflows[0].links[0].from"),
         ["link to capitalized port"] = (p => FirstLink(p)["to"] = "b.In", IssueCodes.InvalidLink, "workflows[0].links[0].to"),
         ["link to unknown widget"] = (p => FirstLink(p)["to"] = "zz.in", IssueCodes.LinkToUnknownWidget, "workflows[0].links[0].to"),
+        ["inputs not object"] = (p => Widget(p, 1)["inputs"] = new JsonArray(), IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs"),
+        ["input port invalid"] = (p => Widget(p, 1)["inputs"] = new JsonObject { ["In Put"] = new JsonObject() }, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.In Put"),
+        ["input settings not object"] = (p => Widget(p, 1)["inputs"] = new JsonObject { ["in"] = 5 }, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in"),
+        ["input settings null"] = (p => Widget(p, 1)["inputs"] = new JsonObject { ["in"] = null }, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in"),
+        ["input names not array"] = (p => Input(p)["names"] = "tone", IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in.names"),
+        ["input name not text"] = (p => Input(p)["names"] = new JsonArray(5), IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in.names[0]"),
+        ["input name invalid"] = (p => Input(p)["names"] = new JsonArray("Tone"), IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in.names[0]"),
+        ["input name twice"] = (p => Input(p)["names"] = new JsonArray("tone", "tone"), IssueCodes.DuplicateId, "workflows[0].widgets[1].inputs.in.names[1]"),
+        ["input combine unknown"] = (p => Input(p)["combine"] = "sum", IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in.combine"),
+        ["input combine not text"] = (p => Input(p)["combine"] = 1, IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in.combine"),
+        ["input if source fails unknown"] = (p => Input(p)["ifSourceFails"] = "retry", IssueCodes.InvalidFieldValue, "workflows[0].widgets[1].inputs.in.ifSourceFails"),
+        ["link name not text"] = (p => FirstLink(p)["name"] = 5, IssueCodes.InvalidFieldValue, "workflows[0].links[0].name"),
+        ["link name undeclared"] = (p => { Input(p)["names"] = new JsonArray("tone"); FirstLink(p)["name"] = "mood"; }, IssueCodes.InvalidLink, "workflows[0].links[0].name"),
+        ["link name without names"] = (p => FirstLink(p)["name"] = "tone", IssueCodes.InvalidLink, "workflows[0].links[0].name"),
         ["viewport not object"] = (p => Workflow(p)["viewport"] = "x", IssueCodes.InvalidFieldValue, "workflows[0].viewport"),
         ["viewport zoom missing"] = (p => Workflow(p)["viewport"] = new JsonObject { ["x"] = 0, ["y"] = 0 }, IssueCodes.RequiredFieldMissing, "workflows[0].viewport.zoom"),
     };
@@ -78,6 +92,7 @@ public sealed class ProjectStructureTests
         ["widget"] = (p => Widget(p, 0)["colour"] = "blue", "workflows[0].widgets[0].colour"),
         ["position"] = (p => Widget(p, 0)["position"]!["z"] = 1, "workflows[0].widgets[0].position.z"),
         ["link"] = (p => FirstLink(p)["kind"] = "data", "workflows[0].links[0].kind"),
+        ["input settings"] = (p => Input(p)["merge"] = true, "workflows[0].widgets[1].inputs.in.merge"),
         ["viewport"] = (p => Workflow(p)["viewport"] = new JsonObject { ["x"] = 0, ["y"] = 0, ["zoom"] = 1, ["angle"] = 0 }, "workflows[0].viewport.angle"),
     };
 
@@ -100,6 +115,27 @@ public sealed class ProjectStructureTests
 
         Assert.True(result.Succeeded, string.Join("; ", result.Issues.Select(issue => issue.Message)));
         Assert.Empty(result.Issues);
+    }
+
+    [Fact]
+    public void Read_NamedInputsWithCombineAndIfSourceFails_SucceedsAndKeepsThem()
+    {
+        var project = Parse();
+        Input(project)["names"] = new JsonArray("greeting", "tone");
+        Input(project)["combine"] = "mergeByName";
+        Input(project)["ifSourceFails"] = "continue";
+        FirstLink(project)["name"] = "tone";
+        Workflow(project)["links"]!.AsArray().Add(new JsonObject { ["from"] = "a.out", ["to"] = "b.in", ["name"] = "greeting" });
+
+        var result = ProjectSerializer.Read(project.ToJsonString());
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Issues.Select(issue => issue.Message)));
+        Assert.Empty(result.Issues);
+        var workflow = result.Project!.Workflows[0];
+        var settings = workflow.Widgets[1].Inputs!["in"];
+        Assert.Equal(["greeting", "tone"], settings.Names);
+        Assert.Equal((Core.Model.InputCombine.MergeByName, Core.Model.SourceFailure.Continue), (settings.Combine, settings.IfSourceFails));
+        Assert.Equal(["tone", "greeting"], workflow.Links.Select(link => link.Name));
     }
 
     [Theory]
@@ -138,6 +174,17 @@ public sealed class ProjectStructureTests
     private static JsonObject Workflow(JsonObject project) => project["workflows"]![0]!.AsObject();
 
     private static JsonObject Widget(JsonObject project, int index) => Workflow(project)["widgets"]![index]!.AsObject();
+
+    private static JsonObject Input(JsonObject project)
+    {
+        var widget = Widget(project, 1);
+        if (widget["inputs"] is not JsonObject inputs)
+        {
+            widget["inputs"] = inputs = new JsonObject { ["in"] = new JsonObject() };
+        }
+
+        return inputs["in"]!.AsObject();
+    }
 
     private static JsonObject FirstLink(JsonObject project) => Workflow(project)["links"]![0]!.AsObject();
 }

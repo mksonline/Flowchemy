@@ -42,6 +42,9 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
     /// <summary>The upload limit in bytes.</summary>
     public long UploadBytes { get; init; } = 4096;
 
+    /// <summary>The largest project file to import or workflow to save; the server's default unless set.</summary>
+    public int? ImportBytes { get; init; }
+
     /// <summary>Whether outbound calls may reach private and loopback addresses; off unless a test needs a local server.</summary>
     public bool AllowPrivateNetworks { get; init; }
 
@@ -193,6 +196,10 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Flowchemy:Network:AllowPrivateNetworks", AllowPrivateNetworks ? "true" : "false");
         builder.UseSetting("Flowchemy:Limits:SensitiveRequestsPerMinute", SensitiveRequestsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Flowchemy:Limits:UploadBytes", UploadBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (ImportBytes is { } importBytes)
+        {
+            builder.UseSetting("Flowchemy:Limits:ImportBytes", importBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
         if (OneDriveConfigured)
         {
             builder.UseSetting("Flowchemy:DocumentStores:OneDrive:ClientId", "test-client");

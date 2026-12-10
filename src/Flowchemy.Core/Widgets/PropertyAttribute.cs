@@ -32,4 +32,10 @@ public sealed class PropertyAttribute(string label) : Attribute
 
     /// <summary>An editor key from <see cref="Editors"/> (or a registered custom one) that replaces the inferred editor.</summary>
     public string? Editor { get; set; }
+
+    /// <summary>
+    /// Marks a text property whose value the widget sends to a server, such as a header or a request body. Only such
+    /// properties may hold <c>$api:</c> references to API keys (R1.39); the editor offers keys only there (R1.50).
+    /// </summary>
+    public bool SendsToServer { get; set; }
 }

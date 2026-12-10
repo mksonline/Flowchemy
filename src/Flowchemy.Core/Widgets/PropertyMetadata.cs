@@ -28,6 +28,16 @@ internal sealed record PropertyMetadata(
         var valueType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
         var kind = KindOf(valueType)
             ?? throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} has the unsupported type {property.PropertyType.Name}");
+        if (attribute.Editor is Editors.Expression or Editors.Store && kind != PropertyKind.String)
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} uses the {attribute.Editor} editor, which needs a string property");
+        }
+
+        if (attribute.SendsToServer && kind != PropertyKind.String)
+        {
+            throw WidgetMetadata.Invalid(widgetType, $"property {property.Name} is marked SendsToServer, which needs a string property");
+        }
+
         return new PropertyMetadata(WidgetMetadata.ToId(property.Name), property, attribute, kind, valueType, attribute.Editor ?? EditorFor(kind));
     }
 

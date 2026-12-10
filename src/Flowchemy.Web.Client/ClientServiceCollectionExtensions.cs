@@ -15,7 +15,9 @@ public static class ClientServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         services.AddMudServices();
         services.AddScoped(_ => new HttpClient { BaseAddress = baseAddress });
-        services.AddScoped<IFlowchemyApi, FlowchemyApi>();
+        services.AddScoped<FlowchemyApi>();
+        services.AddScoped<IFlowchemyApi>(provider => provider.GetRequiredService<FlowchemyApi>());
+        services.AddScoped<IEditorApi>(provider => provider.GetRequiredService<FlowchemyApi>());
         services.AddScoped<UserPreferencesState>();
         return services;
     }

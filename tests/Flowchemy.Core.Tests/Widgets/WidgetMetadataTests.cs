@@ -29,6 +29,9 @@ public sealed class WidgetMetadataTests
     [InlineData(typeof(ReadOnlyPropertyWidget), "needs a public getter and setter")]
     [InlineData(typeof(DuplicatePortWidget), "has two ports with the id \"url\"")]
     [InlineData(typeof(DuplicatePropertyWidget), "has two properties with the id \"id\"")]
+    [InlineData(typeof(NumberExpressionWidget), "uses the expression editor, which needs a string property")]
+    [InlineData(typeof(ToggleStoreWidget), "uses the store editor, which needs a string property")]
+    [InlineData(typeof(NumberSentToServerWidget), "is marked SendsToServer, which needs a string property")]
     public void Describe_InvalidWidgetClass_ThrowsWithTheRule(Type widgetType, string rule)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => WidgetDescriptor.Create(widgetType));
@@ -113,6 +116,27 @@ public sealed class WidgetMetadataTests
     {
         [Property("When")]
         public DateTime When { get; set; }
+    }
+
+    [Widget("test.number-expression", "Number expression", "Testing")]
+    private abstract class NumberExpressionWidget : WidgetBase
+    {
+        [Property("Total", Editor = Editors.Expression)]
+        public int Total { get; set; }
+    }
+
+    [Widget("test.toggle-store", "Toggle store", "Testing")]
+    private abstract class ToggleStoreWidget : WidgetBase
+    {
+        [Property("Store", Editor = Editors.Store)]
+        public bool Store { get; set; }
+    }
+
+    [Widget("test.number-sent", "Number sent", "Testing")]
+    private abstract class NumberSentToServerWidget : WidgetBase
+    {
+        [Property("Port", SendsToServer = true)]
+        public int Port { get; set; }
     }
 
     [Widget("test.read-only-property", "Read-only property", "Testing")]

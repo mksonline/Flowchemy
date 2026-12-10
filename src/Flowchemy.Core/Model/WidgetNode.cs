@@ -25,4 +25,10 @@ public sealed record WidgetNode
 
     /// <summary>The configured property values by property id; omitted properties take their defaults.</summary>
     public JsonObject? Properties { get; init; }
+
+    /// <summary>
+    /// Settings of the input ports that take several links, by input port id: named inputs, Combine and If a source
+    /// fails (R1.48). <see langword="null"/> when no input has any.
+    /// </summary>
+    public IReadOnlyDictionary<string, InputSettings>? Inputs { get; init; }
 }
