@@ -24,7 +24,9 @@ internal static class ApiEndpoints
             .AddEndpointFilter(RequireAntiforgeryAsync)
             .WithMetadata(new RequestSizeLimitAttribute(limits.JsonBytes));
         api.MapProjectEndpoints();
+        api.MapProjectTransferEndpoints(limits);
         api.MapWorkflowEndpoints(limits);
+        api.MapRunEndpoints(limits);
         api.MapWidgetEndpoints();
         api.MapFileEndpoints(limits);
         api.MapCredentialEndpoints();

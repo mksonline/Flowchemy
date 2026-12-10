@@ -16,7 +16,7 @@ public sealed class PromptTemplateWidgetTests
         var harness = new WidgetTestHarness<PromptTemplateWidget>(w => w.Template = "Write a cheerful one-line hello to {input}.")
             .WithInput(w => w.Input, "World");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("Write a cheerful one-line hello to World.", harness.Output(w => w.Prompt));
     }
@@ -28,7 +28,7 @@ public sealed class PromptTemplateWidgetTests
             .WithInput(w => w.Input, "One")
             .WithInput(w => w.Input, "Two");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("Notes:\nOne\n\nTwo", harness.Output(w => w.Prompt));
     }
@@ -42,7 +42,7 @@ public sealed class PromptTemplateWidgetTests
             w.Variables = new() { ["who"] = "Ada", ["topic"] = "engines" };
         });
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("Tell Ada about engines.", harness.Output(w => w.Prompt));
     }
@@ -53,7 +53,7 @@ public sealed class PromptTemplateWidgetTests
         var harness = new WidgetTestHarness<PromptTemplateWidget>(w => w.Template = "{{input}} is {input}; JSON: {\"a\": 1} and {{\"b\": 2}}")
             .WithInput(w => w.Input, "World");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("{input} is World; JSON: {\"a\": 1} and {\"b\": 2}", harness.Output(w => w.Prompt));
     }
@@ -63,7 +63,7 @@ public sealed class PromptTemplateWidgetTests
     {
         var harness = new WidgetTestHarness<PromptTemplateWidget>(w => w.Template = "Hello {name}!");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("Hello {name}!", harness.Output(w => w.Prompt));
     }
@@ -73,7 +73,7 @@ public sealed class PromptTemplateWidgetTests
     {
         var harness = new WidgetTestHarness<PromptTemplateWidget>(w => w.Template = "Hello {input}");
 
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Equal("The template uses {input}, but nothing is linked to Input.", exception.Message);
         Assert.Equal("Link a widget to Input, or remove {input} from the template.", exception.Recommendation);
@@ -88,7 +88,7 @@ public sealed class PromptTemplateWidgetTests
             w.Variables = new() { ["input"] = "Ada" };
         });
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("Hello Ada", harness.Output(w => w.Prompt));
     }
@@ -102,15 +102,29 @@ public sealed class PromptTemplateWidgetTests
             w.Variables = new() { ["input"] = "Ada" };
         }).WithInput(w => w.Input, "World");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("Hello World", harness.Output(w => w.Prompt));
     }
 
     [Fact]
+    public async Task Execute_NamedInputs_FillTheirPlaceholdersAndBeatVariables()
+    {
+        var harness = new WidgetTestHarness<PromptTemplateWidget>(w =>
+        {
+            w.Template = "{who} writes about {topic}.";
+            w.Variables = new() { ["who"] = "Nobody", ["topic"] = "engines" };
+        }).WithInput(w => w.Input, "who", "Ada");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal("Ada writes about engines.", harness.Output(w => w.Prompt));
+    }
+
+    [Fact]
     public async Task Execute_NoTemplate_FailsAsRequired()
     {
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<PromptTemplateWidget>().ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<PromptTemplateWidget>().RunAsync(Token));
 
         Assert.Equal("\"Template\" is required.", exception.Message);
     }
@@ -120,7 +134,7 @@ public sealed class PromptTemplateWidgetTests
     {
         var harness = new WidgetTestHarness<PromptTemplateWidget>(w => w.Template = "Hi");
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.ExecuteAsync(new CancellationToken(canceled: true)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.RunAsync(new CancellationToken(canceled: true)));
     }
 
     [Fact]

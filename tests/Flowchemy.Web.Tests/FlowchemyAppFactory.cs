@@ -60,6 +60,9 @@ public sealed partial class FlowchemyAppFactory : WebApplicationFactory<Program>
     /// <summary>The default document store root, <c>&lt;data&gt;/documents</c>.</summary>
     public string DocumentsDirectory => Path.Join(_dataDirectory, "documents");
 
+    /// <summary>Gets the app's data folder, unique to this factory.</summary>
+    public string DataDirectory => _dataDirectory;
+
     /// <summary>The mail the server sent, recorded instead of sent; on by default.</summary>
     public RecordingMailSender Mail { get; } = new();
 

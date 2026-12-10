@@ -76,7 +76,6 @@ public sealed class ProjectPageTests : ClientTestContext
 
     [Theory]
     [InlineData("#check", "Check arrives in milestone M8 of this iteration.")]
-    [InlineData("#run", "The run panel arrives in milestone M5 of this iteration.")]
     public void CanvasButton_NotBuiltYet_SaysWhenItArrives(string id, string message)
     {
         var cut = RenderPage();
@@ -100,10 +99,7 @@ public sealed class ProjectPageTests : ClientTestContext
     }
 
     [Theory]
-    [InlineData("Import", "Import arrives in milestone M5 of this iteration.")]
-    [InlineData("Export", "Export arrives in milestone M5 of this iteration.")]
     [InlineData("Configuration", "Configuration arrives in milestone M6 of this iteration.")]
-    [InlineData("Duplicate", "Duplicate arrives in milestone M5 of this iteration.")]
     [InlineData("Save as template", "Save as template arrives in milestone M8 of this iteration.")]
     public void SettingsMenu_ActionNotBuiltYet_SaysWhenItArrives(string item, string message)
     {

@@ -12,6 +12,16 @@
             <button type="button" class="label" title="Rename" @ondblclick="EditLabel" @onkeydown="LabelButtonKey">@Node.DisplayName</button>
         }
         <span class="spacer"></span>
+        @if (Step is { Status: StepStatus.Running })
+        {
+            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="badge run-badge" aria-label="Running" role="status" />
+        }
+        else if (Step is not null)
+        {
+            <MudTooltip Text="@StepLabel" Placement="Placement.Top">
+                <MudIcon Icon="@StepIcon" Color="@StepColor" Size="Size.Small" Class="badge run-badge" aria-label="@StepLabel" role="img" />
+            </MudTooltip>
+        }
         @if (Problems.Count > 0)
         {
             <MudTooltip Text="@string.Join(" ", Problems)" Placement="Placement.Top">

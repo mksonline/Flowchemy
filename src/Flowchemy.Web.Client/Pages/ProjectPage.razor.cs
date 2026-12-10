@@ -28,6 +28,10 @@ public sealed partial class ProjectPage : IDisposable
     private bool _conflict;
     private bool _panelOpen;
     private bool _leaving;
+    private bool _inspectorOpen;
+    private bool _useCache = true;
+    private int _inspectorTab;
+    private CancellationTokenSource? _run;
 
     /// <summary>The project id, from the address.</summary>
     [Parameter]
@@ -62,6 +66,11 @@ public sealed partial class ProjectPage : IDisposable
         _ => "All changes saved",
     };
 
+    private string ExportUrl => $"api/v1/projects/{Id}/export";
+
+    // A link with "download" is left to the browser, which saves the file the server names; Blazor doesn't route it.
+    private static Dictionary<string, object?> ExportAttributes { get; } = new() { ["download"] = string.Empty, ["id"] = "export-menu" };
+
     private string SaveStateClass => Session?.Model.IsDirty == true ? "save-state dirty" : "save-state mud-text-secondary";
 
     /// <summary>Stops listening to the editor and cancels pending calls.</summary>
@@ -72,6 +81,8 @@ public sealed partial class ProjectPage : IDisposable
             Session.Model.Changed -= OnEdited;
         }
 
+        _run?.Cancel();
+        _run?.Dispose();
         base.Dispose();
     }
 
@@ -90,6 +101,11 @@ public sealed partial class ProjectPage : IDisposable
         if (Session is not null)
         {
             Session.Model.Changed -= OnEdited;
+            if (Session.ProjectId != Id)
+            {
+                // Another project opened in this page: the last one's run stops, and its results go with its session.
+                _run?.Cancel();
+            }
         }
 
         Session = new EditorSession(model, Id) { View = Preferences.Current.EditorView };
@@ -293,6 +309,83 @@ public sealed partial class ProjectPage : IDisposable
             // The deleted project's address leaves the history, so Back doesn't lead to a page that no longer exists.
             _leaving = true;
             Navigation.NavigateTo("projects", replace: true);
+        });
+    }
+
+    private void OpenInspector() => _inspectorOpen = true;
+
+    private void CloseInspector() => _inspectorOpen = false;
+
+    private void CancelRun() => _run?.Cancel();
+
+    /// <summary>
+    /// Runs the workflow as it is on the canvas and feeds the Step Inspector as the events arrive. "Run this step"
+    /// (<paramref name="target"/>) always reuses the cached steps before it.
+    /// </summary>
+    private async Task RunWorkflowAsync(string? target)
+    {
+        if (Session is not { } session || session.Run.IsRunning)
+        {
+            return;
+        }
+
+        _run?.Dispose();
+        _run = CancellationTokenSource.CreateLinkedTokenSource(PageToken);
+        var token = _run.Token;
+        session.Run.Start(target);
+        _inspectorTab = target is null ? 0 : StepInspector.StepTab;
+        try
+        {
+            var request = new RunRequestDto(session.Model.ToDocument(), _useCache || target is not null, target);
+            await foreach (var runEvent in Editor.RunWorkflowAsync(Id, request, token))
+            {
+                session.Run.Apply(runEvent);
+                StateHasChanged();
+            }
+
+            session.Run.Stop("The connection closed before the run finished. Run it again.");
+        }
+        catch (OperationCanceledException)
+        {
+            session.Run.Stop(null);
+        }
+        catch (ApiException exception) when (exception.Status == ApiException.Unauthorized)
+        {
+            session.Run.Stop("You were signed out.");
+            Navigation.NavigateToSignIn();
+        }
+        catch (ApiException exception)
+        {
+            session.Run.Stop(exception.Errors.Values.SelectMany(messages => messages).FirstOrDefault() ?? exception.Message);
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        await CloseSettingsMenuAsync();
+        if (await ImportDialog.ShowAsync(Dialogs) is { } project)
+        {
+            Snackbar.Add($"Imported as \"{project.Name}\".", Severity.Success);
+            Navigation.NavigateTo($"projects/{project.Id}");
+        }
+    }
+
+    private void ExportStarted()
+    {
+        if (Session?.Model.IsDirty == true)
+        {
+            Snackbar.Add("The export has the last saved version. Save first to include your latest changes.", Severity.Info);
+        }
+    }
+
+    private async Task DuplicateAsync()
+    {
+        await CloseSettingsMenuAsync();
+        await RunAsync(async () =>
+        {
+            var copy = await Editor.DuplicateProjectAsync(Id, PageToken);
+            Snackbar.Add($"Duplicated as \"{copy.Name}\".", Severity.Success);
+            Navigation.NavigateTo($"projects/{copy.Id}");
         });
     }
 }

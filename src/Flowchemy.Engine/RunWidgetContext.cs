@@ -1,4 +1,5 @@
 using Flowchemy.Core.Data;
+using Flowchemy.Core.Model;
 using Flowchemy.Core.Runs;
 using Flowchemy.Core.Widgets;
 using Microsoft.Extensions.Logging;
@@ -7,21 +8,25 @@ namespace Flowchemy.Engine;
 
 /// <summary>
 /// The <see cref="IWidgetContext"/> of one widget in a run. Inputs come from the outputs of upstream widgets, in link
-/// order and converted when the ports' data types differ; a missing or <see langword="null"/> output counts as no value.
+/// order, converted when the ports' data types differ and combined as each input's Combine setting says (R1.48); a
+/// missing or <see langword="null"/> output counts as no value. Outputs are shared read-only with every widget
+/// downstream (fan-out), and each must fit the output-size quota.
 /// </summary>
 /// <param name="widget">The widget being run.</param>
 /// <param name="outputs">The output values of the run so far, by widget id and port id; the widget's outputs are added.</param>
-/// <param name="dataTypes">The data types, to label published results.</param>
+/// <param name="dataTypes">The data types, to label published results and measure outputs.</param>
 /// <param name="services">The services the widget can use.</param>
 /// <param name="logger">The widget's logger.</param>
 /// <param name="run">The run, workspace and widget ids.</param>
+/// <param name="maxOutputCharacters">The output-size quota.</param>
 internal sealed class RunWidgetContext(
     AnalyzedWidget widget,
     Dictionary<(string WidgetId, string PortId), object> outputs,
     DataTypeRegistry dataTypes,
     IServiceProvider services,
     ILogger logger,
-    RunInfo run) : IWidgetContext
+    RunInfo run,
+    int maxOutputCharacters) : IWidgetContext
 {
     private readonly List<ResultPublished> _published = [];
 
@@ -34,8 +39,26 @@ internal sealed class RunWidgetContext(
     /// <inheritdoc />
     public RunInfo Run { get; } = run;
 
-    /// <summary>The results the widget published, in order.</summary>
+    /// <summary>The results the widget published, in order, with text redacted.</summary>
     public IReadOnlyList<ResultPublished> Published => _published;
+
+    /// <summary>The values the widget receives, in link order, each with the link it came through, before Combine.</summary>
+    /// <param name="widget">The widget.</param>
+    /// <param name="outputs">The run's outputs so far.</param>
+    /// <returns>The linked values that are present.</returns>
+    public static List<(ResolvedLink Link, object Value)> Inputs(AnalyzedWidget widget, Dictionary<(string WidgetId, string PortId), object> outputs)
+    {
+        var values = new List<(ResolvedLink, object)>();
+        foreach (var link in widget.Incoming)
+        {
+            if (outputs.TryGetValue((link.From.Id, link.FromPort.Id), out var value))
+            {
+                values.Add((link, link.Converter is null ? value : link.Converter.Convert(value)));
+            }
+        }
+
+        return values;
+    }
 
     /// <inheritdoc />
     public T? Get<T>(Input<T> port)
@@ -48,30 +71,56 @@ internal sealed class RunWidgetContext(
     public IReadOnlyList<T> GetAll<T>(Input<T> port)
     {
         ArgumentNullException.ThrowIfNull(port);
-        var values = new List<T>();
-        foreach (var link in widget.Incoming)
+        var linked = Linked(port.Id);
+        if (linked.Count == 0)
         {
-            if (link.ToPort.Id == port.Id && outputs.TryGetValue((link.From.Id, link.FromPort.Id), out var value))
-            {
-                values.Add((T)(link.Converter is null ? value : link.Converter.Convert(value)));
-            }
+            return [];
         }
 
-        return values;
+        var values = linked.Select(item => item.Value).ToList();
+        IReadOnlyList<object> combined = widget.InputSettings(port.Id).Combine switch
+        {
+            InputCombine.Concatenate => [ValueCombiner.Join(typeof(T), values)],
+            InputCombine.MergeByName => [.. linked
+                .GroupBy(item => item.Name ?? string.Empty, StringComparer.Ordinal)
+                .SelectMany(group => group.Key.Length == 0
+                    ? group.Select(item => item.Value)
+                    : [ValueCombiner.Join(typeof(T), [.. group.Select(item => item.Value)])])],
+            InputCombine.Zip => ValueCombiner.Zip(typeof(T), values),
+            _ => values,
+        };
+        return [.. combined.Cast<T>()];
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<KeyValuePair<string, T>> GetNamed<T>(Input<T> port)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        return [.. Linked(port.Id)
+            .Where(item => item.Name is not null)
+            .GroupBy(item => item.Name!, StringComparer.Ordinal)
+            .Select(group => KeyValuePair.Create(group.Key, (T)ValueCombiner.Join(typeof(T), [.. group.Select(item => item.Value)])))];
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="WidgetException">The value is larger than the output-size quota.</exception>
     public void Set<T>(Output<T> port, T value)
     {
         ArgumentNullException.ThrowIfNull(port);
         if (value is null)
         {
             outputs.Remove((widget.Id, port.Id));
+            return;
         }
-        else
+
+        if (Size(value) is var size && size > maxOutputCharacters)
         {
-            outputs[(widget.Id, port.Id)] = value;
+            throw new WidgetException(
+                $"{widget.Label} produced {size:N0} characters on \"{port.Id}\", but a step may send at most {maxOutputCharacters:N0}.",
+                "Give it a smaller input, or ask whoever runs this Flowchemy server to raise Flowchemy:Limits:MaxOutputCharacters.");
         }
+
+        outputs[(widget.Id, port.Id)] = value;
     }
 
     /// <inheritdoc />
@@ -80,6 +129,18 @@ internal sealed class RunWidgetContext(
     {
         var dataType = dataTypes.Find(typeof(T))
             ?? throw new InvalidOperationException($"A {typeof(T).Name} can't be published: it has no registered data type.");
-        _published.Add(new ResultPublished(widget.Id, title, dataType.Id, value));
+        object? shown = value is string text ? SecretRedactor.Redact(text) : value;
+        _published.Add(new ResultPublished(widget.Id, title, dataType.Id, shown));
     }
+
+    private List<(string? Name, object Value)> Linked(string portId) =>
+        [.. Inputs(widget, outputs).Where(item => item.Link.ToPort.Id == portId).Select(item => (item.Link.Name, item.Value))];
+
+    // The length of the value as text; the built-in data types are text and documents, other values aren't measured yet.
+    private static long Size(object value) => value switch
+    {
+        string text => text.Length,
+        IEnumerable<Document> documents => documents.Sum(document => (long)document.Content.Length),
+        _ => 0,
+    };
 }

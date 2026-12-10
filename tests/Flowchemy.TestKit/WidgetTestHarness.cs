@@ -59,10 +59,23 @@ public sealed class WidgetTestHarness<TWidget>
         return this;
     }
 
-    /// <summary>Runs the widget through <see cref="WidgetBase.ExecuteAsync"/>, with every check a real run has.</summary>
+    /// <summary>Adds a value to a named input ("+ input") of the widget.</summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">Selects the input, for example <c>w =&gt; w.Input</c>.</param>
+    /// <param name="name">The named input, for example <c>audience</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>This harness, for chaining.</returns>
+    public WidgetTestHarness<TWidget> WithInput<T>(Func<TWidget, Input<T>> port, string name, T value)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        Context.AddInput(port(Widget), name, value);
+        return this;
+    }
+
+    /// <summary>Runs the widget through <see cref="WidgetBase.RunAsync"/>, with every check a real run has.</summary>
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns>A task that completes when the widget has finished.</returns>
-    public Task ExecuteAsync(CancellationToken cancellationToken = default) => Widget.ExecuteAsync(Context, cancellationToken);
+    public Task RunAsync(CancellationToken cancellationToken = default) => Widget.RunAsync(Context, cancellationToken);
 
     /// <summary>Gets the value the widget set on an output.</summary>
     /// <typeparam name="T">The port's value type.</typeparam>

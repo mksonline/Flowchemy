@@ -67,6 +67,10 @@ internal static class FlowchemyHost
             MaxWidgetsPerRun = limits.MaxWidgetsPerRun,
             WidgetTimeoutSeconds = limits.WidgetTimeoutSeconds,
             MaxPreviewLength = limits.MaxPreviewLength,
+            MaxOutputCharacters = limits.MaxOutputCharacters,
+            StepCacheSize = limits.StepCacheSize,
+            StepCacheMinutes = limits.StepCacheMinutes,
+            SlowStepSeconds = limits.SlowStepSeconds,
         });
         services.AddSingleton<IDocumentParser, PlainTextDocumentParser>();
         services.AddSingleton<DocumentParserRegistry>();

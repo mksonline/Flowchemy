@@ -74,4 +74,22 @@ public static class IssueCodes
 
     /// <summary>FCH4007: the workflow has more widgets than a run allows.</summary>
     public const string TooManyWidgets = "FCH4007";
+
+    /// <summary>FCH4008: a source of an input set to "If a source fails: continue" failed; the widget ran without it (runs only).</summary>
+    public const string SourceFailedContinued = "FCH4008";
+
+    /// <summary>FCH5001: a credential the workflow names doesn't exist in this workspace (an error on a run).</summary>
+    public const string CredentialNotFound = "FCH5001";
+
+    /// <summary>FCH5002: a file the workflow names doesn't exist in this workspace (an error on a run).</summary>
+    public const string FileNotFound = "FCH5002";
+
+    /// <summary>FCH6001: a recommendation after a step: it took long.</summary>
+    public const string SlowStep = "FCH6001";
+
+    /// <summary>FCH6002: a recommendation after a step: an output is empty.</summary>
+    public const string EmptyOutput = "FCH6002";
+
+    /// <summary>FCH6003: a recommendation after a step: an output only repeats its input.</summary>
+    public const string OutputRepeatsInput = "FCH6003";
 }

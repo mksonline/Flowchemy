@@ -14,6 +14,9 @@ public sealed record ProjectDocument
     /// <summary>The format version this version of Flowchemy writes, and the newest it reads.</summary>
     public const int CurrentFormatVersion = 1;
 
+    /// <summary>The longest <see cref="Category"/> a project may have.</summary>
+    public const int MaxCategoryLength = 50;
+
     /// <summary>The JSON Schema that exports reference, so editors can validate the file as you type.</summary>
     public const string SchemaUrl = "https://raw.githubusercontent.com/mksonline/Flowchemy/main/docs/schema/flowchemy-project.schema.json";
 
@@ -32,6 +35,11 @@ public sealed record ProjectDocument
 
     /// <summary>An optional description of the project.</summary>
     public string? Description { get; init; }
+
+    /// <summary>
+    /// An optional category, such as <c>Demos</c>, at most <see cref="MaxCategoryLength"/> characters (R1.13, Q16).
+    /// </summary>
+    public string? Category { get; init; }
 
     /// <summary>When the file was exported, as an ISO 8601 UTC timestamp; informational and ignored on import.</summary>
     public string? ExportedAt { get; init; }

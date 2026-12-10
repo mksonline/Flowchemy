@@ -27,7 +27,12 @@ internal static class ProjectEndpoints
         api.MapDelete("/projects/{id:guid}", DeleteAsync);
     }
 
-    private static ProjectDto ToDto(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog) => new(
+    /// <summary>The API form of a project.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="workflows">Its workflows, to list the widgets it uses.</param>
+    /// <param name="catalog">The widget catalog.</param>
+    /// <returns>The project for the browser.</returns>
+    public static ProjectDto ToDto(Project project, IEnumerable<ProjectWorkflow> workflows, IWidgetCatalog catalog) => new(
         project.Id,
         project.Name,
         project.Description,

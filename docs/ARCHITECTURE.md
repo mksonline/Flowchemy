@@ -58,9 +58,9 @@ Built in Iteration 1 · M1; names recorded in DEC-007. Namespaces under `Flowche
 ```csharp
 public abstract class WidgetBase
 {
-    // Template method: required-input and property checks, logging scope, timing,
-    // cancellation and error wrapping happen here once, for every widget.
-    public Task ExecuteAsync(IWidgetContext context, CancellationToken cancellationToken);
+    // Sealed lifecycle (DEC-044, DEC-056): required-input and property checks, logging scope, timing,
+    // cancellation, error wrapping and disposal happen here once, for every widget.
+    public Task RunAsync(IWidgetContext context, CancellationToken cancellationToken);
     protected abstract Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken);
     public virtual IEnumerable<ValidationIssue> Validate();   // checks beyond what attributes express
 }
@@ -68,7 +68,8 @@ public abstract class WidgetBase
 public interface IWidgetContext
 {
     T? Get<T>(Input<T> port);                          // first linked value, or default
-    IReadOnlyList<T> GetAll<T>(Input<T> port);         // every linked value (Multiple = true)
+    IReadOnlyList<T> GetAll<T>(Input<T> port);         // every linked value (Multiple = true), as the input's Combine says
+    IReadOnlyList<KeyValuePair<string, T>> GetNamed<T>(Input<T> port); // named links' values, joined per name
     void Set<T>(Output<T> port, T value);
     void Publish<T>(T value, string? title = null);    // a result shown in the run's output panel
     IServiceProvider Services { get; }                 // IChatClientProvider, IFileStore, document parsers…
@@ -82,6 +83,7 @@ public interface IWidgetContext
 - **Catalog:** `services.AddFlowchemyWidgets(assembly)` scans an assembly; duplicate type ids fail at startup. Plugin folders and packages come later (ROADMAP).
 - **Data types:** a port's CLR type maps to a data type id (`string` → `text`, `IReadOnlyList<Document>` → `documents`). An `IDataConverter` makes two types linkable, at most one per pair. The built-in `BuiltInDataTypes.DocumentsToText` joins the documents' contents with a blank line and is part of `DataTypeRegistry.Default`. The compatibility table goes to the browser with the descriptors, so the canvas refuses bad links instantly.
 - **Errors:** `WidgetException(message, recommendation)` for expected failures. `WidgetBase` wraps anything else in a generic error for the user; the details go to the server log only.
+- **Cleanup:** a widget that holds something to release implements `IAsyncDisposable` or `IDisposable`; `RunAsync` disposes it after every run, failed or cancelled ones too, and logs a failing dispose instead of hiding the run's outcome.
 - **Widget classes are checked once** (attribute, type id, ports, property types, unique ids, a public parameterless constructor) and the result is cached; a broken widget fails at startup with a message naming the class and the rule.
 - **Property values** move between node JSON and widgets through `WidgetPropertyBinder` (FCH3002, which suggests a close property name; FCH3003); `WidgetValidator` checks required values and ranges (FCH3004, FCH3003) plus each widget's `Validate()`. `Suggestions.Closest` finds "Did you mean …?" candidates.
 - **Service contracts used by widgets** (in Core): `IChatClientProvider` (credential → `IChatClient`; the provider owns the clients), `IFileStore`, and `IDocumentParser` with `DocumentParserRegistry`, which finds a parser by file extension. Core's built-in `PlainTextDocumentParser` reads `.md` and `.txt` (DEC-021); formats that need packages, such as PDF and Word, become more parsers in Infrastructure.
@@ -102,21 +104,24 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 
    Paths are relative to the workflow; import adds the `workflows[i].` prefix.
 2. **Order** the widgets topologically, ties in workflow order. A cycle is FCH4005 with its route (`a → b → a`), reported one at a time.
-3. **Run** with `WorkflowRunner.RunAsync(workflow, workspaceId, ct)`, which returns `IAsyncEnumerable<RunEvent>`.
+3. **Run** with `WorkflowRunner.RunAsync(workflow, workspaceId, options, ct)`, which returns `IAsyncEnumerable<RunEvent>`. `RunOptions` says whether cached steps may be reused (`UseCache`) and, for Run this step, which widget to run (`TargetWidgetId`): then only it and the widgets it depends on run.
    - The run stops before any widget starts if it has more than `MaxWidgetsPerRun` widgets (FCH4007) or the checks find an error. On a run, FCH4006 counts as an error.
    - Each widget is a new instance with its properties bound.
-   - Its inputs come from upstream outputs in link order, converted when the data types differ; a null output counts as no value.
-   - It runs with a timeout of `WidgetTimeoutSeconds`, measured through `TimeProvider`.
+   - Its inputs come from upstream outputs in link order, converted when the data types differ; a null output counts as no value. Several links into one input are combined as its settings say (list, concatenate, merge by name, zip; DEC-045); named links also reach the widget through `GetNamed`. An output feeding several widgets is computed once.
+   - The step cache (`StepCache`, DEC-057) keys a step by its workspace, type, version, properties, input settings and input values. A step found there isn't run again; the selected widget of Run this step always runs.
+   - It runs with a timeout of `WidgetTimeoutSeconds`, measured through `TimeProvider`; an output longer than `MaxOutputCharacters` fails the step.
+   - When a source fails, a widget whose input is set to **continue** runs without it (FCH4008); one that needs it otherwise is skipped, and the run fails.
 4. **Events:** the records in `Flowchemy.Core.Runs` are the contract with the browser; their JSON has a `type` discriminator.
    - `RunStarted` comes first.
-   - For each widget: `WidgetStarted`, then either `WidgetSucceeded` (a text preview of each output, cut to `MaxPreviewLength`) followed by its `ResultPublished` events, or `WidgetFailed` (message, recommendation).
+   - For each widget: `WidgetStarted`, then either `WidgetSucceeded` (a text preview of each input and output, cut to `MaxPreviewLength`, the elapsed time and whether it came from the cache) followed by its `ResultPublished` events and its recommendations as `IssueRaised` (FCH6001 slow, FCH6002 empty, FCH6003 repeats its input), or `WidgetFailed` (message, recommendation). A widget that can't run because a source failed gets `WidgetSkipped`.
+   - Previews and published text are redacted for secret shapes (`SecretRedactor`); values passed between widgets are not.
    - `RunCompleted` comes last (status, the issues the checks found, elapsed time). Failures, timeouts and cancellation end the stream this way instead of throwing.
-5. **Limits and scope:** the limits come from `EngineOptions` (§7 configuration keys). Widgets run one at a time and the run stops at the first failure; parallel branches come later. Logs carry ids, counts and timings, never values. Widget classes, their checks and data converters are trusted like the engine itself; plugin loading must guard them (ROADMAP).
+5. **Limits and scope:** the limits come from `EngineOptions` (§7 configuration keys). Widgets run one at a time and the run stops at the first failure, unless the failed widget feeds an input set to continue; parallel branches come later. Logs carry ids, counts and timings, never values. Widget classes, their checks and data converters are trusted like the engine itself; plugin loading must guard them (ROADMAP).
 
 ## 7. Server
 **Composition:** `Program.cs` calls `builder.AddFlowchemy()` (every service, from `Flowchemy:*` configuration), `InitializeFlowchemyStorageAsync()` (creates the data folder and applies migrations) and `app.UseFlowchemy()`. The pipeline: HSTS outside Development, HTTPS redirection in every environment (DEC-027), security headers, status-code pages, the first-run redirect, authentication and authorization, the rate limiter, antiforgery, then static assets, `/healthz`, sign-out, the API and the Razor components.
 
-**API** under `/api/v1`, JSON, authenticated (401 without a session), workspace-scoped (another workspace's id is 404). Endpoints return typed results and ProblemDetails or ValidationProblemDetails (problems keyed by field id); request bodies are limited to 1 MB unless an endpoint says otherwise; every request except GET and HEAD needs the antiforgery header (DEC-024). Built in M3: projects, files, credentials and limits; M3.1 added paging and preferences; the rest arrives with M4 and M5.
+**API** under `/api/v1`, JSON, authenticated (401 without a session), workspace-scoped (another workspace's id is 404). Endpoints return typed results and ProblemDetails or ValidationProblemDetails (problems keyed by field id); request bodies are limited to 1 MB unless an endpoint says otherwise; every request except GET and HEAD needs the antiforgery header (DEC-024). Built in M3: projects, files, credentials and limits; M3.1 added paging and preferences; M4 the workflow editor's endpoints; M5 runs, import, export and Duplicate. Validate (`POST …/validate`) comes with Check in M8.
 | Area | Endpoints |
 |---|---|
 | Projects | `GET /projects?search=&page=&pageSize=` (the search matches the name, description or category, case-insensitive; newest change first; a page of up to 100, default 12, with the total; past the end it serves the last page; each project lists the widget types it uses, DEC-029), `POST /projects` (a name, an optional description and an optional category; with an empty `main` workflow), `GET/PUT/DELETE /projects/{id}` |
@@ -128,9 +133,8 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 | API keys | `GET /api-keys?search=&page=&pageSize=` (the search matches the name or the description, never the value; by name; paged like variables), `POST /api-keys` (a name, an optional description and the value, stored encrypted), `GET/PUT/DELETE /api-keys/{id}` (an update changes the description and replaces the value only when one is given; the name can't change), `GET /api-keys/{id}/usage` (the projects whose saved workflows refer to the key). No answer ever carries a value (DEC-042) |
 | Document stores | `GET /document-stores/setup` (the administrator's roots by name, whether OneDrive is set up, the file size limit), `GET /document-stores?search=&page=&pageSize=` (the search matches the name, description, root, folder or kind; by name; paged like variables), `POST /document-stores`, `GET/PUT/DELETE /document-stores/{id}` (a name, a kind that can't change, a root and a folder inside it, subfolders, adding files and file types), `GET /document-stores/{id}/usage`, `GET /document-stores/{id}/browse?path=` (a folder's files of the store's types and, when allowed, its subfolders), `POST /document-stores/{id}/test` and `GET /document-stores/{id}/connect` (a OneDrive sign-in; both rate-limited). Outside `/api/v1`: `GET /oauth/onedrive`, the OneDrive callback (anonymous: the one-time state says which store; DEC-043). No answer carries a server path or a token |
 | Limits | `GET /limits` (upload size and readable file types, which the browser checks before sending) |
-| Widgets (M4) | `GET /widgets` (descriptors, data types, conversions) |
-| Workflows (M4, M5) | `GET/PUT /projects/{id}/workflows/{workflowId}` (with version), `POST …/validate`, `POST …/runs` (SSE stream of run events) |
-| Import/export (M5) | `GET /projects/{id}/export`, `POST /projects/import` (issue report, plus the new project id on success) |
+| Runs | `POST /projects/{id}/workflows/{workflowId}/runs` (`{ document, useCache, targetWidgetId }`: the canvas's document, checked like a save; answers `text/event-stream` with one `RunEvent` per event; a missing credential or file ends the stream at once with FCH5001 or FCH5002 as errors; rate-limited; DEC-050) |
+| Import, export, Duplicate | `GET /projects/{id}/export` (the canonical project file with `$schema`, `exportedAt` and `exportedBy`, as a download named after the project), `POST /projects/import` (`{ text, importAnyway }`: always 200 with the issue report, each issue with its line and column; errors block, warnings block until `importAnyway`; the new project when imported; rate-limited and audited), `POST /projects/{id}/duplicate` ("Name (copy)", its workflows and a copy of each file under a new id) |
 | Preferences | `GET/PUT /preferences` (the signed-in user's theme and Projects view, DEC-028; the widget panel mode joins in M4) |
 | Account | `GET /account`; `PUT /account/profile`; `POST /account/email/code` (to confirm the email, or to move to another one with the current password), `POST /account/email` (with the code), `PUT /account/email` (without a code, only on a server without email); `PUT /account/username`; `PUT /account/password`; `POST /account/password/code`, `POST /account/password/reset`; `POST /account/sign-out` (Q17, DEC-037). A wrong password or code answers 400 with the field, a locked account 423, a server without email 409, a code asked for too soon 429, a failed send 503 |
 
@@ -162,6 +166,10 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 | `Flowchemy:Limits:WidgetTimeoutSeconds` | 120 | per-widget timeout |
 | `Flowchemy:Limits:MaxWidgetsPerRun` | 200 | run size limit |
 | `Flowchemy:Limits:MaxPreviewLength` | 1000 | characters of each output shown in run previews |
+| `Flowchemy:Limits:MaxOutputCharacters` | 1,000,000 | characters a step may send on one output |
+| `Flowchemy:Limits:StepCacheSize` | 500 | steps the step cache keeps |
+| `Flowchemy:Limits:StepCacheMinutes` | 30 | how long a cached step lasts |
+| `Flowchemy:Limits:SlowStepSeconds` | 30 | a step at least this long gets FCH6001 |
 | `Flowchemy:Limits:JsonBytes` | 1 MB | max JSON request body |
 | `Flowchemy:Limits:SensitiveRequestsPerMinute` | 20 | rate limit per client address for sign-in, setup, credential tests, imports and runs |
 

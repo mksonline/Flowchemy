@@ -5,7 +5,8 @@ namespace Flowchemy.Widgets.Prompts;
 
 /// <summary>
 /// Builds a prompt from a template. <c>{input}</c> is the linked text (several links are joined by a blank line), other
-/// <c>{name}</c> placeholders come from <see cref="Variables"/>, and <c>{{</c> and <c>}}</c> give literal braces.
+/// <c>{name}</c> placeholders come from named inputs ("+ input") and then from <see cref="Variables"/>, and <c>{{</c>
+/// and <c>}}</c> give literal braces.
 /// </summary>
 [Widget("flowchemy.prompt-template", "Prompt Template", "Prompts", Icon = "Notes",
     Description = "Fills a template with text and variables to build a prompt.")]
@@ -43,6 +44,11 @@ public sealed class PromptTemplateWidget : WidgetBase
     protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         var values = new Dictionary<string, string>(Variables, StringComparer.Ordinal);
+        foreach (var (name, value) in context.GetNamed(Input))
+        {
+            values[name] = value;
+        }
+
         var inputs = context.GetAll(Input);
         if (inputs.Count > 0)
         {

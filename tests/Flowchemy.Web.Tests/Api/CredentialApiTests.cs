@@ -24,7 +24,7 @@ public sealed class CredentialApiTests : IAsyncLifetime
     /// <returns>The request body.</returns>
     public static CredentialInputDto Echo(string name) => new(name, "echo", new Dictionary<string, string?>(), new Dictionary<string, string?>());
 
-    private static CredentialInputDto OpenAi(string name, string? apiKey) => new(
+    internal static CredentialInputDto OpenAi(string name, string? apiKey) => new(
         name,
         "openai-compatible",
         new Dictionary<string, string?> { ["baseUrl"] = "https://api.example.test/v1" },

@@ -1,9 +1,10 @@
 using Flowchemy.Core.Descriptors;
+using Flowchemy.Core.Runs;
 
 namespace Flowchemy.Web.Client.Api;
 
 /// <summary>
-/// The calls the workflow editor makes: the widget catalog and a project's workflows. Failures throw
+/// The calls the workflow editor makes: the widget catalog, a project's workflows, runs, and moving projects in and out. Failures throw
 /// <see cref="ApiException"/>; a stale save has status 409.
 /// </summary>
 public interface IEditorApi
@@ -26,4 +27,26 @@ public interface IEditorApi
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new version.</returns>
     Task<WorkflowSavedDto> SaveWorkflowAsync(Guid projectId, WorkflowSaveDto save, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs a workflow as the editor has it, unsaved changes included, and streams its events as they happen (R1.53).
+    /// Cancelling the token closes the stream, which cancels the run on the server.
+    /// </summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="request">The workflow, whether to reuse cached steps, and the one step to run again, if any.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <returns>The run's events: <see cref="RunStarted"/> first and <see cref="RunCompleted"/> last.</returns>
+    IAsyncEnumerable<RunEvent> RunWorkflowAsync(Guid projectId, RunRequestDto request, CancellationToken cancellationToken);
+
+    /// <summary>Imports a project file as a new project, or reports why it can't (R1.32).</summary>
+    /// <param name="import">The file's text, and whether to import despite warnings.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The report, with the new project when the import went ahead.</returns>
+    Task<ImportResultDto> ImportProjectAsync(ImportDto import, CancellationToken cancellationToken);
+
+    /// <summary>Copies a project with its workflows and files into a new project named "&lt;name&gt; (copy)" (R1.35).</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The new project.</returns>
+    Task<ProjectDto> DuplicateProjectAsync(Guid projectId, CancellationToken cancellationToken);
 }

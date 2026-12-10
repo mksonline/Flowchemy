@@ -17,6 +17,23 @@
     outline-offset: 1px;
 }
 
+/* The latest run's status (R1.29): the frame shows it at a glance, the header badge says it in words. */
+.card.run-running {
+    box-shadow: 0 0 0 2px var(--mud-palette-info);
+}
+
+.card.run-succeeded {
+    box-shadow: 0 0 0 2px var(--mud-palette-success);
+}
+
+.card.run-failed {
+    box-shadow: 0 0 0 2px var(--mud-palette-error);
+}
+
+.card.run-skipped {
+    opacity: 0.7;
+}
+
 .card-header {
     display: flex;
     align-items: center;

@@ -27,6 +27,9 @@ public static class AuditEventTypes
     /// <summary>A project was deleted.</summary>
     public const string ProjectDeleted = "project.deleted";
 
+    /// <summary>A project was imported from a project file (R1.11, R1.32).</summary>
+    public const string ProjectImported = "project.imported";
+
     /// <summary>A variable was deleted.</summary>
     public const string VariableDeleted = "variable.deleted";
 

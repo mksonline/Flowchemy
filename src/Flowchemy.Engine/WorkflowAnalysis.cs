@@ -119,7 +119,7 @@ internal sealed class WorkflowAnalysis
                 .AtPath($"{path}.to"));
         }
 
-        var resolved = new ResolvedLink(index, fromWidget, fromPort, toWidget, toPort, dataTypes.FindConverter(fromPort.DataType, toPort.DataType));
+        var resolved = new ResolvedLink(index, fromWidget, fromPort, toWidget, toPort, dataTypes.FindConverter(fromPort.DataType, toPort.DataType), link.Name);
         fromWidget.Outgoing.Add(resolved);
         toWidget.Incoming.Add(resolved);
     }

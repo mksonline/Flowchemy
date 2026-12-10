@@ -10,6 +10,7 @@ namespace Flowchemy.TestKit;
 public sealed class TestWidgetContext(IServiceProvider services, ILogger logger, RunInfo run) : IWidgetContext
 {
     private readonly Dictionary<string, List<object?>> _inputs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<KeyValuePair<string, object?>>> _named = new(StringComparer.Ordinal);
     private readonly Dictionary<string, object?> _outputs = new(StringComparer.Ordinal);
     private readonly List<PublishedResult> _published = [];
 
@@ -39,6 +40,28 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
         }
 
         values.Add(value);
+    }
+
+    /// <summary>
+    /// Adds a value to a named input ("+ input"), as if an upstream widget were linked to it under that name. The value
+    /// is also one of the input's values, as in a run.
+    /// </summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">The input port.</param>
+    /// <param name="name">The named input.</param>
+    /// <param name="value">The value.</param>
+    public void AddInput<T>(Input<T> port, string name, T value)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        AddInput(port, value);
+        if (!_named.TryGetValue(port.Id, out var values))
+        {
+            values = [];
+            _named.Add(port.Id, values);
+        }
+
+        values.Add(KeyValuePair.Create(name, (object?)value));
     }
 
     /// <summary>Gets the value a widget set on an output.</summary>
@@ -71,6 +94,14 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
     {
         ArgumentNullException.ThrowIfNull(port);
         return _inputs.TryGetValue(port.Id, out var values) ? [.. values.Cast<T>()] : [];
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Values added under the same name come back as separate entries; a run joins them.</remarks>
+    public IReadOnlyList<KeyValuePair<string, T>> GetNamed<T>(Input<T> port)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        return _named.TryGetValue(port.Id, out var values) ? [.. values.Select(pair => KeyValuePair.Create(pair.Key, (T)pair.Value!))] : [];
     }
 
     /// <inheritdoc />

@@ -14,17 +14,30 @@ public interface IWidgetContext
     /// <summary>Which run, workspace and widget instance this is.</summary>
     RunInfo Run { get; }
 
-    /// <summary>Gets the first value linked to an input.</summary>
+    /// <summary>Gets the first value of an input, after the input's Combine setting (R1.48) has combined its links.</summary>
     /// <typeparam name="T">The port's value type.</typeparam>
     /// <param name="port">The input port.</param>
     /// <returns>The first linked value, or <see langword="default"/> when nothing is linked.</returns>
     T? Get<T>(Input<T> port);
 
-    /// <summary>Gets every value linked to an input that allows several links.</summary>
+    /// <summary>
+    /// Gets every value of an input that allows several links, combined as the input's Combine setting says: a list
+    /// in link order by default; one joined value for concatenate; one value per name for merge by name; and list
+    /// items paired up by position for zip.
+    /// </summary>
     /// <typeparam name="T">The port's value type.</typeparam>
     /// <param name="port">The input port.</param>
-    /// <returns>The linked values, in link order; empty when nothing is linked.</returns>
+    /// <returns>The values, in link order; empty when nothing is linked.</returns>
     IReadOnlyList<T> GetAll<T>(Input<T> port);
+
+    /// <summary>
+    /// Gets the values linked to an input through named inputs ("+ input" on the card, R1.48), by name. Values that
+    /// share a name are joined into one; plain links without a name aren't included.
+    /// </summary>
+    /// <typeparam name="T">The port's value type.</typeparam>
+    /// <param name="port">The input port.</param>
+    /// <returns>The named values, in the order the names were first linked; empty when the context has no names.</returns>
+    IReadOnlyList<KeyValuePair<string, T>> GetNamed<T>(Input<T> port) => [];
 
     /// <summary>Sets the value of an output for the widgets downstream.</summary>
     /// <typeparam name="T">The port's value type.</typeparam>

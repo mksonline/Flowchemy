@@ -4,24 +4,36 @@ namespace Flowchemy.Web.Client.Editor;
 
 /// <summary>
 /// What the editor's components share, cascaded from the project page: the workflow, the workspace's resources the
-/// pickers offer, the Designer or Expert view and the widget being dragged from the panel. <see cref="Revision"/> grows
+/// pickers offer, the Designer or Expert view, the widget being dragged from the panel and the latest run. <see cref="Revision"/> grows
 /// whenever something other than a widget changes, so cards that render only on change know to render again.
 /// </summary>
-/// <param name="model">The workflow being edited.</param>
-/// <param name="projectId">The project the workflow belongs to.</param>
-public sealed class EditorSession(EditorModel model, Guid projectId)
+public sealed class EditorSession
 {
     private EditorView _view;
     private string? _selected;
 
-    /// <summary>Raised when the view, the resources or the selection change.</summary>
+    /// <summary>Creates the session of one workflow.</summary>
+    /// <param name="model">The workflow being edited.</param>
+    /// <param name="projectId">The project the workflow belongs to.</param>
+    public EditorSession(EditorModel model, Guid projectId)
+    {
+        Model = model;
+        ProjectId = projectId;
+        Run = new RunMonitor(id => model.Find(id)?.DisplayName ?? id);
+        Run.Changed += Raise;
+    }
+
+    /// <summary>Raised when the view, the resources, the selection or the run change.</summary>
     public event Action? Changed;
 
     /// <summary>Gets the workflow being edited.</summary>
-    public EditorModel Model { get; } = model;
+    public EditorModel Model { get; }
 
     /// <summary>Gets the project id.</summary>
-    public Guid ProjectId { get; } = projectId;
+    public Guid ProjectId { get; }
+
+    /// <summary>Gets the latest run, which the Step Inspector and the cards show (R1.53).</summary>
+    public RunMonitor Run { get; }
 
     /// <summary>Gets a number that grows with every change other than to a widget.</summary>
     public int Revision { get; private set; }

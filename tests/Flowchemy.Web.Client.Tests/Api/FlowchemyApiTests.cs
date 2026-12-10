@@ -20,6 +20,8 @@ public sealed class FlowchemyApiTests : IDisposable
         ["CreateProject"] = ((api, ct) => api.CreateProjectAsync(new ProjectInputDto("N", "D"), ct), "POST", "/api/v1/projects", Project()),
         ["UpdateProject"] = ((api, ct) => api.UpdateProjectAsync(Id, new ProjectInputDto("N", null), ct), "PUT", $"/api/v1/projects/{Id}", Project()),
         ["DeleteProject"] = ((api, ct) => api.DeleteProjectAsync(Id, ct), "DELETE", $"/api/v1/projects/{Id}", null),
+        ["ImportProject"] = ((api, ct) => ((IEditorApi)api).ImportProjectAsync(new ImportDto("{}"), ct), "POST", "/api/v1/projects/import", new ImportResultDto(Project(), [])),
+        ["DuplicateProject"] = ((api, ct) => ((IEditorApi)api).DuplicateProjectAsync(Id, ct), "POST", $"/api/v1/projects/{Id}/duplicate", Project()),
         ["GetVariables"] = ((api, ct) => api.GetVariablesAsync(null, 1, 6, ct), "GET", "/api/v1/variables?page=1&pageSize=6", VariablePage()),
         ["GetVariablesSearch"] = ((api, ct) => api.GetVariablesAsync("a b&c", 2, 12, ct), "GET", "/api/v1/variables?page=2&pageSize=12&search=a%20b%26c", VariablePage()),
         ["CreateVariable"] = ((api, ct) => api.CreateVariableAsync(new VariableInputDto("N", VariableKind.Static, "1"), ct), "POST", "/api/v1/variables", Variable()),
@@ -180,6 +182,44 @@ public sealed class FlowchemyApiTests : IDisposable
         Assert.Contains("name=file; filename=notes.md", body, StringComparison.Ordinal);
         Assert.Contains("# Hi", body, StringComparison.Ordinal);
         Assert.Equal(FileId, file.Id);
+    }
+
+    [Fact]
+    public async Task RunWorkflow_EventStream_IsReadEventByEventWithTheToken()
+    {
+        const string Stream = "data: {\"type\":\"runStarted\",\"runId\":\"r1\",\"workflowId\":\"main\"}\n\n"
+            + ": a comment\n"
+            + "data: {\"type\":\"widgetStarted\",\"widgetId\":\"a\"}\n\n"
+            + "data: {\"type\":\"runCompleted\",\"status\":\"succeeded\",\"issues\":[],\"elapsedMilliseconds\":3}\n\n";
+        _handler.Respond = _ => RecordingHandler.Text(Stream, HttpStatusCode.OK, "text/event-stream");
+        var request = new RunRequestDto(new Core.Model.WorkflowDocument { Id = "main", Name = "Main" }, UseCache: false, TargetWidgetId: "a");
+
+        var events = new List<Core.Runs.RunEvent>();
+        await foreach (var runEvent in CreateApi("token-1").RunWorkflowAsync(Id, request, Token))
+        {
+            events.Add(runEvent);
+        }
+
+        Assert.Equal(["RunStarted", "WidgetStarted", "RunCompleted"], events.Select(runEvent => runEvent.GetType().Name));
+        var sent = Assert.Single(_handler.Requests);
+        Assert.Equal(("POST", $"/api/v1/projects/{Id}/workflows/main/runs", "token-1"), (sent.Method.Method, sent.PathAndQuery, sent.AntiforgeryToken));
+        Assert.Contains("\"useCache\":false,\"targetWidgetId\":\"a\"", sent.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunWorkflow_Refused_IsAnApiException()
+    {
+        _handler.Respond = _ => RecordingHandler.Text("{\"title\":\"The workflow can't run.\",\"status\":400}", HttpStatusCode.BadRequest, "application/problem+json");
+        var request = new RunRequestDto(new Core.Model.WorkflowDocument { Id = "main", Name = "Main" });
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+        {
+            await foreach (var _ in CreateApi("token-1").RunWorkflowAsync(Id, request, Token))
+            {
+            }
+        });
+
+        Assert.Equal(400, exception.Status);
     }
 
     [Fact]

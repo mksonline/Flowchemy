@@ -14,7 +14,7 @@ internal static class ProjectStructureValidator
     private const int MaxNameLength = 100;
 
     private static readonly string[] ProjectFields =
-        ["$schema", "format", "formatVersion", "name", "description", "exportedAt", "exportedBy", "workflows"];
+        ["$schema", "format", "formatVersion", "name", "description", "category", "exportedAt", "exportedBy", "workflows"];
 
     private static readonly string[] WorkflowFields = ["id", "name", "widgets", "links", "viewport"];
     private static readonly string[] WidgetFields = ["id", "type", "version", "label", "position", "properties", "inputs"];
@@ -56,6 +56,7 @@ internal static class ProjectStructureValidator
         RequireString(project, "name", string.Empty, issues, MaxNameLength);
         OptionalString(project, "$schema", string.Empty, issues);
         OptionalString(project, "description", string.Empty, issues);
+        OptionalString(project, "category", string.Empty, issues, ProjectDocument.MaxCategoryLength);
         OptionalString(project, "exportedAt", string.Empty, issues);
         OptionalString(project, "exportedBy", string.Empty, issues);
 
@@ -405,11 +406,21 @@ internal static class ProjectStructureValidator
     private static JsonObject? OptionalObject(JsonObject parent, string name, string parentPath, List<ValidationIssue> issues) =>
         parent[name] is { } node ? AsObject(node, Join(parentPath, name), issues) : null;
 
-    private static void OptionalString(JsonObject parent, string name, string parentPath, List<ValidationIssue> issues)
+    private static void OptionalString(
+        JsonObject parent, string name, string parentPath, List<ValidationIssue> issues, int maxLength = int.MaxValue)
     {
-        if (parent[name] is { } node && node.GetValueKind() != JsonValueKind.String)
+        if (parent[name] is not { } node)
+        {
+            return;
+        }
+
+        if (node.GetValueKind() != JsonValueKind.String)
         {
             issues.Add(WrongType(Join(parentPath, name), "a string"));
+        }
+        else if (node.GetValue<string>().Length > maxLength)
+        {
+            issues.Add(Error(IssueCodes.InvalidFieldValue, Join(parentPath, name), $"\"{name}\" is longer than {maxLength} characters.", "Shorten it."));
         }
     }
 

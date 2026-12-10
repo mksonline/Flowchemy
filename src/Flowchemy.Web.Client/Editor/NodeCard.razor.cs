@@ -36,7 +36,42 @@ public sealed partial class NodeCard
     [CascadingParameter]
     public EditorSession Session { get; set; } = default!;
 
-    private string CardClass => Selected ? "card selected" : "card";
+    private string CardClass => (Selected ? "card selected" : "card") + Step?.Status switch
+    {
+        StepStatus.Running => " run-running",
+        StepStatus.Succeeded => " run-succeeded",
+        StepStatus.Failed => " run-failed",
+        StepStatus.Skipped or StepStatus.Cancelled => " run-skipped",
+        _ => string.Empty,
+    };
+
+    private StepState? Step => Session.Run.StepOf(Node.Id);
+
+    private string StepLabel => Step switch
+    {
+        { Status: StepStatus.Running } => "Running",
+        { Status: StepStatus.Succeeded, FromCache: true } => "Done (cached)",
+        { Status: StepStatus.Succeeded } => "Done",
+        { Status: StepStatus.Failed } => "Failed: " + Step.Message,
+        { Status: StepStatus.Skipped } => "Skipped: " + Step.Message,
+        { Status: StepStatus.Cancelled } => "Cancelled",
+        _ => string.Empty,
+    };
+
+    private string StepIcon => Step switch
+    {
+        { Status: StepStatus.Succeeded, FromCache: true } => MudBlazor.Icons.Material.Filled.Bolt,
+        { Status: StepStatus.Succeeded } => MudBlazor.Icons.Material.Filled.CheckCircle,
+        { Status: StepStatus.Failed } => MudBlazor.Icons.Material.Filled.Error,
+        _ => MudBlazor.Icons.Material.Filled.DoNotDisturbOn,
+    };
+
+    private MudBlazor.Color StepColor => Step?.Status switch
+    {
+        StepStatus.Succeeded => MudBlazor.Color.Success,
+        StepStatus.Failed => MudBlazor.Color.Error,
+        _ => MudBlazor.Color.Default,
+    };
 
     private string Style => FormattableString.Invariant($"left: {Node.X}px; top: {Node.Y}px; --accent: {CategoryColors.Of(Node.Descriptor?.Category)};");
 

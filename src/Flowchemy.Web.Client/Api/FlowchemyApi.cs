@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Flowchemy.Core.Descriptors;
+using Flowchemy.Core.Runs;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.WebAssembly.Http;
 
 namespace Flowchemy.Web.Client.Api;
 
@@ -252,6 +255,32 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
 
     private static JsonContent Json<T>(T value) => JsonContent.Create(value, options: JsonSerializerOptions.Web);
 
+    /// <inheritdoc />
+    public async IAsyncEnumerable<RunEvent> RunWorkflowAsync(
+        Guid projectId, RunRequestDto request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var response = await SendCoreAsync(
+            HttpMethod.Post, $"projects/{projectId}/workflows/{Uri.EscapeDataString(request.Document.Id)}/runs", Json(request), cancellationToken, stream: true)
+            .ConfigureAwait(false);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false));
+        await foreach (var data in ServerSentEvents.ReadAsync(reader, cancellationToken).ConfigureAwait(false))
+        {
+            if (JsonSerializer.Deserialize<RunEvent>(data, JsonSerializerOptions.Web) is { } runEvent)
+            {
+                yield return runEvent;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<ImportResultDto> ImportProjectAsync(ImportDto import, CancellationToken cancellationToken) =>
+        SendAsync<ImportResultDto>(HttpMethod.Post, "projects/import", Json(import), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ProjectDto> DuplicateProjectAsync(Guid projectId, CancellationToken cancellationToken) =>
+        SendAsync<ProjectDto>(HttpMethod.Post, $"projects/{projectId}/duplicate", null, cancellationToken);
+
     // A write whose answer has no body, such as 204 No Content.
     private async Task SendAsync(HttpMethod method, string path, HttpContent content, CancellationToken cancellationToken) =>
         (await SendCoreAsync(method, path, content, cancellationToken).ConfigureAwait(false)).Dispose();
@@ -269,9 +298,16 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
         (await SendCoreAsync(method, path, null, cancellationToken).ConfigureAwait(false)).Dispose();
 
     // Sends the request with the antiforgery token on writes; failures become ApiExceptions.
-    private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken)
+    // With stream set, the answer is handed over as soon as its headers arrive, and the browser streams its body.
+    private async Task<HttpResponseMessage> SendCoreAsync(
+        HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken, bool stream = false)
     {
         using var request = new HttpRequestMessage(method, Root + path) { Content = content };
+        if (stream)
+        {
+            request.SetBrowserResponseStreamingEnabled(true);
+        }
+
         if (method != HttpMethod.Get && antiforgery.GetAntiforgeryToken() is { } token)
         {
             request.Headers.Add(AntiforgeryHeader, token.Value);
@@ -280,7 +316,8 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
         HttpResponseMessage response;
         try
         {
-            response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            response = await http.SendAsync(request, stream ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (HttpRequestException exception)
         {

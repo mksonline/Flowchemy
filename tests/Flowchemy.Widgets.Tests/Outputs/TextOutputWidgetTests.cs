@@ -14,7 +14,7 @@ public sealed class TextOutputWidgetTests
     {
         var harness = new WidgetTestHarness<TextOutputWidget>(w => w.Title = "Greeting").WithInput(w => w.Text, "Hello");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal(new PublishedResult("Hello", "Greeting"), Assert.Single(harness.Published));
     }
@@ -24,7 +24,7 @@ public sealed class TextOutputWidgetTests
     {
         var harness = new WidgetTestHarness<TextOutputWidget>().WithInput(w => w.Text, "Hello");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal(new PublishedResult("Hello", null), Assert.Single(harness.Published));
     }
@@ -32,7 +32,7 @@ public sealed class TextOutputWidgetTests
     [Fact]
     public async Task Execute_NoTextLinked_FailsAsAMissingInput()
     {
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<TextOutputWidget>().ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<TextOutputWidget>().RunAsync(Token));
 
         Assert.Equal("The input \"Text\" has no value.", exception.Message);
     }
@@ -42,7 +42,7 @@ public sealed class TextOutputWidgetTests
     {
         var harness = new WidgetTestHarness<TextOutputWidget>().WithInput(w => w.Text, "Hello");
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.ExecuteAsync(new CancellationToken(canceled: true)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.RunAsync(new CancellationToken(canceled: true)));
     }
 
     [Fact]

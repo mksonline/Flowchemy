@@ -14,12 +14,15 @@ internal sealed class EngineHarness
 
     public EngineHarness(EngineOptions? options = null, IWidgetCatalog? catalog = null, IServiceProvider? services = null)
     {
+        options ??= new EngineOptions();
+        Cache = new StepCache(Time, options);
         Runner = new WorkflowRunner(
             catalog ?? Workflows.Catalog,
-            services ?? new ServiceCollection().BuildServiceProvider(),
-            options ?? new EngineOptions(),
+            services ?? new ServiceCollection().AddSingleton<TimeProvider>(Time).BuildServiceProvider(),
+            options,
             Time,
-            new TestLoggerFactory(Logger));
+            new TestLoggerFactory(Logger),
+            Cache);
     }
 
     public FakeTimeProvider Time { get; } = new();
@@ -28,10 +31,17 @@ internal sealed class EngineHarness
 
     public WorkflowRunner Runner { get; }
 
-    public async Task<List<RunEvent>> RunAsync(WorkflowDocument workflow, CancellationToken cancellationToken)
+    /// <summary>Gets the step cache the runner uses.</summary>
+    public StepCache Cache { get; }
+
+    public Task<List<RunEvent>> RunAsync(WorkflowDocument workflow, CancellationToken cancellationToken) =>
+        RunAsync(workflow, RunOptions.Default, cancellationToken);
+
+    /// <summary>Runs <paramref name="workflow"/> with <paramref name="options"/> and collects its events.</summary>
+    public async Task<List<RunEvent>> RunAsync(WorkflowDocument workflow, RunOptions options, CancellationToken cancellationToken, string workspaceId = WorkspaceId)
     {
         var events = new List<RunEvent>();
-        await foreach (var runEvent in Runner.RunAsync(workflow, WorkspaceId, cancellationToken))
+        await foreach (var runEvent in Runner.RunAsync(workflow, workspaceId, options, cancellationToken))
         {
             events.Add(runEvent);
         }
@@ -44,9 +54,11 @@ internal sealed class EngineHarness
     {
         RunStarted started => $"run of {started.WorkflowId} started",
         WidgetStarted started => $"{started.WidgetId} started",
-        WidgetSucceeded { Outputs.Count: 0 } succeeded => $"{succeeded.WidgetId} succeeded",
-        WidgetSucceeded succeeded => $"{succeeded.WidgetId} succeeded: {string.Join(", ", succeeded.Outputs.Select(output => $"{output.PortId}={output.Text}"))}",
+        WidgetSucceeded { Outputs.Count: 0 } succeeded => $"{succeeded.WidgetId} succeeded{(succeeded.FromCache ? " from cache" : string.Empty)}",
+        WidgetSucceeded succeeded => $"{succeeded.WidgetId} succeeded{(succeeded.FromCache ? " from cache" : string.Empty)}: {string.Join(", ", succeeded.Outputs.Select(output => $"{output.PortId}={output.Text}"))}",
         WidgetFailed failed => $"{failed.WidgetId} failed: {failed.Message}",
+        WidgetSkipped skipped => $"{skipped.WidgetId} skipped: {skipped.Reason}",
+        IssueRaised raised => $"{raised.WidgetId} {raised.Issue.Code}",
         ResultPublished published => $"{published.WidgetId} published {published.DataType} \"{published.Title}\": {published.Value}",
         RunCompleted completed => $"run {completed.Status}",
         _ => throw new ArgumentOutOfRangeException(nameof(runEvent)),

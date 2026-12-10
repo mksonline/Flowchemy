@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Flowchemy.Web\Flowchemy.Web.csproj" />
+    <ProjectReference Include="..\Flowchemy.TestKit\Flowchemy.TestKit.csproj" />
   </ItemGroup>
 
 </Project>

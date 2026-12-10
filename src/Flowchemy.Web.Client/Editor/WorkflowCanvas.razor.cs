@@ -85,6 +85,11 @@ public sealed partial class WorkflowCanvas : IAsyncDisposable
     [JSInvokable]
     public void NodeMoved(string id, double x, double y) => Session.Model.MoveNode(id, x, y);
 
+    /// <summary>Selects a widget whose header was pressed and released without moving it.</summary>
+    /// <param name="id">The widget's id.</param>
+    [JSInvokable]
+    public void NodeClicked(string id) => Session.Selected = id;
+
     /// <summary>Records the viewport after a pan or zoom; it is saved with the workflow but isn't a change.</summary>
     /// <param name="x">The horizontal offset.</param>
     /// <param name="y">The vertical offset.</param>

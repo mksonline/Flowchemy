@@ -17,6 +17,20 @@ internal sealed class AnalyzedWidget(int index, WidgetNode node, WidgetDescripto
     /// <summary>The widget instance id.</summary>
     public string Id { get; } = node.Id;
 
+    /// <summary>The node from the workflow: its properties, version and input settings.</summary>
+    public WidgetNode Node { get; } = node;
+
+    /// <summary>The label to show: the node's label, else the widget's name.</summary>
+    public string Label => string.IsNullOrWhiteSpace(Node.Label) ? Descriptor.Name : Node.Label;
+
+    /// <summary>The settings of an input that takes several links; the defaults when the node has none.</summary>
+    /// <param name="portId">The input port id.</param>
+    /// <returns>The input's settings.</returns>
+    public InputSettings InputSettings(string portId) =>
+        Node.Inputs?.GetValueOrDefault(portId) ?? DefaultInputSettings;
+
+    private static readonly InputSettings DefaultInputSettings = new();
+
     /// <summary>The widget type's descriptor.</summary>
     public WidgetDescriptor Descriptor { get; } = descriptor;
 

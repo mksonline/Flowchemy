@@ -46,7 +46,7 @@ public sealed class TextInputWidgetTests
     {
         var harness = new WidgetTestHarness<TextInputWidget>(w => w.Value = "Hello");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("Hello", harness.Output(w => w.Text));
     }
@@ -64,6 +64,7 @@ public sealed class TextInputWidgetTests
 - The port id is the property name in camelCase (`Prompt` → `prompt`). Ids are part of the file format, so renaming a port is a breaking change (§7).
 - Built-in data types: `text` (`string`) and `documents` (`IReadOnlyList<Document>`). Linking different types needs a registered converter; documents → text exists and joins the contents with a blank line, so a widget with a text input never sees documents. New types and converters are registered, never hard-coded (`ARCHITECTURE.md` §9).
 - Read inputs with `context.Get(port)` (one value) or `context.GetAll(port)` (`Multiple = true`); write outputs with `context.Set(port, value)`; show a result to the user with `context.Publish(value, title)`.
+- An input with several links gets their values as its **Combine** setting says (list, concatenate, merge by name, zip), so `GetAll` may return fewer values than there are links. Links to a named input ("+ input") also arrive through `context.GetNamed(port)`, as name and value pairs; the Prompt Template fills `{name}` placeholders from them: `foreach (var (name, value) in context.GetNamed(Input)) { values[name] = value; }`. In the harness: `.WithInput(w => w.Input, "who", "Ada")`.
 
 ## 4. Properties
 - `[Property("Label")]` on a public get/set property. Its initial value is the default.
@@ -121,6 +122,8 @@ public sealed class LlmChatWidget : WidgetBase
 - Pass `cancellationToken` to every async call.
 - Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");`
 - Unexpected exceptions are caught by `WidgetBase`. The user sees "LLM Chat failed unexpectedly (reference: …)"; the details stay in the server log.
+- The engine owns the rest of a run (DEC-044): caching a step by its inputs and properties, the output-size quota, redacting secrets in previews, and the recommendations in the Step Inspector. A widget doesn't cache or redact by itself, and should give the same output for the same inputs and properties, or users turn off "Reuse cached steps" to see a new answer.
+- A widget that holds something to release implements `IAsyncDisposable` or `IDisposable`; `WidgetBase.RunAsync` disposes it after every run, also after a failure or cancellation.
 
 ## 6. Validation
 Attributes cover required inputs and properties and numeric ranges. Override `Validate()` for anything else, as the Prompt Template does (`src/Flowchemy.Widgets/Prompts/PromptTemplateWidget.cs`):

@@ -13,7 +13,16 @@ public sealed class RunEventTests
         { new WidgetStarted("llm"), """{"type":"widgetStarted","widgetId":"llm"}""" },
         {
             new WidgetSucceeded("llm", [new OutputPreview("response", "text", "ECHO: Hi")], 12),
-            """{"type":"widgetSucceeded","widgetId":"llm","outputs":[{"portId":"response","dataType":"text","text":"ECHO: Hi"}],"elapsedMilliseconds":12}"""
+            """{"type":"widgetSucceeded","widgetId":"llm","outputs":[{"portId":"response","dataType":"text","text":"ECHO: Hi"}],"elapsedMilliseconds":12,"inputs":[],"fromCache":false}"""
+        },
+        {
+            new WidgetSucceeded("llm", [], 0) { Inputs = [new InputPreview("prompt", "tone", "greeting", "prompt", "text", 2, "Hi")], FromCache = true },
+            """{"type":"widgetSucceeded","widgetId":"llm","outputs":[],"elapsedMilliseconds":0,"inputs":[{"portId":"prompt","name":"tone","fromWidgetId":"greeting","fromPortId":"prompt","dataType":"text","size":2,"text":"Hi"}],"fromCache":true}"""
+        },
+        { new WidgetSkipped("result", "It needs LLM Chat."), """{"type":"widgetSkipped","widgetId":"result","reason":"It needs LLM Chat."}""" },
+        {
+            new IssueRaised("llm", ValidationIssue.Info("FCH6003", "Repeats.", "Pick a model.")),
+            """{"type":"issueRaised","widgetId":"llm","issue":{"code":"FCH6003","severity":"info","message":"Repeats.","recommendation":"Pick a model.","path":null,"line":null,"column":null}}"""
         },
         { new WidgetFailed("llm", "Nope.", null), """{"type":"widgetFailed","widgetId":"llm","message":"Nope.","recommendation":null}""" },
         {

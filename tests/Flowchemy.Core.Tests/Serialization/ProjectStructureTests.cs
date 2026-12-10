@@ -41,6 +41,8 @@ public sealed class ProjectStructureTests
         ["name not text"] = (p => p["name"] = 5, IssueCodes.InvalidFieldValue, "name"),
         ["name too long"] = (p => p["name"] = new string('x', 101), IssueCodes.InvalidFieldValue, "name"),
         ["description not text"] = (p => p["description"] = 5, IssueCodes.InvalidFieldValue, "description"),
+        ["category not text"] = (p => p["category"] = 5, IssueCodes.InvalidFieldValue, "category"),
+        ["category too long"] = (p => p["category"] = new string('x', 51), IssueCodes.InvalidFieldValue, "category"),
         ["schema not text"] = (p => p["$schema"] = 5, IssueCodes.InvalidFieldValue, "$schema"),
         ["workflows missing"] = (p => p.Remove("workflows"), IssueCodes.RequiredFieldMissing, "workflows"),
         ["workflows empty"] = (p => p["workflows"] = new JsonArray(), IssueCodes.RequiredFieldMissing, "workflows"),
@@ -105,6 +107,7 @@ public sealed class ProjectStructureTests
     {
         var project = Parse();
         project["description"] = "All optional fields set";
+        project["category"] = new string('c', 50);
         project["exportedAt"] = "2026-11-20T09:30:00Z";
         project["exportedBy"] = "Flowchemy tests";
         Widget(project, 0)["label"] = "Source";

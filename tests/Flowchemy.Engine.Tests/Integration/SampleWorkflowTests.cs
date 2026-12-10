@@ -2,6 +2,7 @@ using Flowchemy.Core.Catalog;
 using Flowchemy.Core.Runs;
 using Flowchemy.Core.Serialization;
 using Flowchemy.Core.Services;
+using Flowchemy.Core.Validation;
 using Flowchemy.Core.Widgets;
 using Flowchemy.TestKit;
 using Flowchemy.Widgets.Inputs;
@@ -29,6 +30,10 @@ public sealed class SampleWorkflowTests
         Assert.Equal("Greeting", result.Title);
         Assert.Equal(new CredentialRef("Local Ollama"), Assert.Single(chatClients.Requests));
         Assert.Equal(["name", "greeting", "llm", "result"], events.OfType<WidgetSucceeded>().Select(succeeded => succeeded.WidgetId));
+
+        // Echo repeats its prompt, which the step recommendations point out (FCH6003).
+        var advice = Assert.Single(events.OfType<IssueRaised>());
+        Assert.Equal(("llm", IssueCodes.OutputRepeatsInput), (advice.WidgetId, advice.Issue.Code));
         var completed = Assert.IsType<RunCompleted>(events[^1]);
         Assert.Equal(RunStatus.Succeeded, completed.Status);
         Assert.Empty(completed.Issues);

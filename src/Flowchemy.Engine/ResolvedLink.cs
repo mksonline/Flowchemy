@@ -10,9 +10,13 @@ namespace Flowchemy.Engine;
 /// <param name="to">The widget the value goes to.</param>
 /// <param name="toPort">The input port the value goes to.</param>
 /// <param name="converter">Converts the value when the ports' data types differ; <see langword="null"/> when they match.</param>
+/// <param name="name">The named input the link feeds ("+ input"), or <see langword="null"/>.</param>
 internal sealed class ResolvedLink(
-    int index, AnalyzedWidget from, PortDescriptor fromPort, AnalyzedWidget to, PortDescriptor toPort, IDataConverter? converter)
+    int index, AnalyzedWidget from, PortDescriptor fromPort, AnalyzedWidget to, PortDescriptor toPort, IDataConverter? converter, string? name)
 {
+    /// <summary>The named input the link feeds, or <see langword="null"/> for a plain link.</summary>
+    public string? Name { get; } = name;
+
     /// <summary>The link's position in the workflow's link list.</summary>
     public int Index { get; } = index;
 

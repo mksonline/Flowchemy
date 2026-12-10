@@ -17,11 +17,11 @@
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Disabled="@(!CanSave)" OnClick="SaveAsync"
                    id="save" title="Save (Ctrl+S)">Save</MudButton>
         <MudMenu @ref="_settingsMenu" Icon="@Icons.Material.Filled.Settings" AriaLabel="Project settings" Disabled="Busy" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" id="project-settings">
-            <MudMenuItem Icon="@Icons.Material.Filled.FileUpload" OnClick="@(() => NotYet("Import", "M5"))">Import</MudMenuItem>
-            <MudMenuItem Icon="@Icons.Material.Filled.FileDownload" OnClick="@(() => NotYet("Export", "M5"))">Export</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.FileUpload" OnClick="ImportAsync" id="import-menu">Import</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.FileDownload" Href="@ExportUrl" UserAttributes="ExportAttributes" OnClick="ExportStarted">Export</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.Tune" OnClick="@(() => NotYet("Configuration", "M6"))">Configuration</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.Description" OnClick="FilesAsync">Files</MudMenuItem>
-            <MudMenuItem Icon="@Icons.Material.Filled.ContentCopy" OnClick="@(() => NotYet("Duplicate", "M5"))">Duplicate</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicateAsync" id="duplicate-menu">Duplicate</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.BookmarkAdd" OnClick="@(() => NotYet("Save as template", "M8"))">Save as template</MudMenuItem>
             <MudDivider />
             <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="DeleteAsync"><span class="mud-error-text">Delete project</span></MudMenuItem>
@@ -53,7 +53,8 @@
     }
     else
     {
-        <CascadingValue Value="Session" IsFixed="true">
+        @* A new session (another project, or Reload) rebuilds the editor, so no part keeps the old one. *@
+        <CascadingValue Value="Session" IsFixed="true" @key="Session">
             @if (_panelOpen && PanelMode == WidgetPanelMode.Docked)
             {
                 <WidgetPanel Mode="PanelMode" ModeChanged="SetPanelModeAsync" ViewChanged="SaveViewAsync" OnAdd="AddAsync" OnClose="ClosePanel" />
@@ -76,10 +77,13 @@
                 {
                     <WidgetPanel Mode="PanelMode" ModeChanged="SetPanelModeAsync" ViewChanged="SaveViewAsync" OnAdd="AddAsync" OnClose="ClosePanel" />
                 }
-                <div class="run-button canvas-overlay">
-                    <MudFab Color="Color.Primary" StartIcon="@Icons.Material.Filled.Chat" Size="Size.Medium" OnClick="@(() => NotYet("The run panel", "M5"))"
-                            aria-label="Open the run panel" id="run" />
-                </div>
+                @if (!_inspectorOpen)
+                {
+                    <div class="run-button canvas-overlay">
+                        <MudFab Color="Color.Primary" StartIcon="@Icons.Material.Filled.Chat" Size="Size.Medium" OnClick="OpenInspector"
+                                aria-label="Open the run panel" id="run" />
+                    </div>
+                }
                 <div class="controls canvas-overlay" role="toolbar" aria-label="Canvas controls">
                     <MudIconButton Icon="@Icons.Material.Filled.ZoomIn" OnClick="@(() => _canvas!.ZoomAsync(1.2))" aria-label="Zoom in" id="zoom-in" />
                     <MudIconButton Icon="@Icons.Material.Filled.ZoomOut" OnClick="@(() => _canvas!.ZoomAsync(1 / 1.2))" aria-label="Zoom out" id="zoom-out" />
@@ -88,6 +92,10 @@
                                    aria-label="@(_canvas?.Locked == true ? "Unlock positions" : "Lock positions")" aria-pressed="@(_canvas?.Locked == true ? "true" : "false")" id="lock" />
                 </div>
             </WorkflowCanvas>
+            @if (_inspectorOpen)
+            {
+                <StepInspector @bind-UseCache="_useCache" @bind-Tab="_inspectorTab" OnRun="RunWorkflowAsync" OnCancel="CancelRun" OnClose="CloseInspector" />
+            }
         </CascadingValue>
     }
 </div>

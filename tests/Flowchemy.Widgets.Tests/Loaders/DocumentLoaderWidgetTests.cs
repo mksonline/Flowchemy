@@ -16,7 +16,7 @@ public sealed class DocumentLoaderWidgetTests
         var harness = new WidgetTestHarness<DocumentLoaderWidget>();
         harness.Widget.File = harness.Files.Add("notes.md", "# Notes\r\nHello");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal(new Document("notes.md", "# Notes\nHello"), Assert.Single(harness.Output(w => w.Documents)!));
     }
@@ -26,7 +26,7 @@ public sealed class DocumentLoaderWidgetTests
     {
         var harness = new WidgetTestHarness<DocumentLoaderWidget>(w => w.File = new FileRef("file-1", "report.pdf"));
 
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Equal("Flowchemy can't read \"report.pdf\".", exception.Message);
         Assert.Equal("Upload a file of one of these types instead: .md, .txt.", exception.Recommendation);
@@ -37,7 +37,7 @@ public sealed class DocumentLoaderWidgetTests
     {
         var harness = new WidgetTestHarness<DocumentLoaderWidget>(w => w.File = new FileRef("gone", "old.md"));
 
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Equal("The file \"old.md\" isn't in this project anymore.", exception.Message);
         Assert.Equal("Upload it again, then pick it in the Document Loader.", exception.Recommendation);
@@ -46,7 +46,7 @@ public sealed class DocumentLoaderWidgetTests
     [Fact]
     public async Task Execute_NoFile_FailsAsRequired()
     {
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<DocumentLoaderWidget>().ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<DocumentLoaderWidget>().RunAsync(Token));
 
         Assert.Equal("\"File\" is required.", exception.Message);
     }
@@ -57,7 +57,7 @@ public sealed class DocumentLoaderWidgetTests
         var harness = new WidgetTestHarness<DocumentLoaderWidget>();
         harness.Widget.File = harness.Files.Add("notes.md", "# Notes");
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.ExecuteAsync(new CancellationToken(canceled: true)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.RunAsync(new CancellationToken(canceled: true)));
     }
 
     [Fact]

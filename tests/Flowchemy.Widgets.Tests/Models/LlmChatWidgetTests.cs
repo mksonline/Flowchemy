@@ -17,7 +17,7 @@ public sealed class LlmChatWidgetTests
     {
         var harness = new WidgetTestHarness<LlmChatWidget>(Configure).WithInput(w => w.Prompt, "Hello");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("ECHO: Hello", harness.Output(w => w.Response));
         Assert.Equal(new CredentialRef("Echo"), Assert.Single(harness.ChatClients.Requests));
@@ -39,7 +39,7 @@ public sealed class LlmChatWidgetTests
             services => services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => client)))
             .WithInput(w => w.Prompt, "Hello");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("OK", harness.Output(w => w.Response));
         Assert.Collection(
@@ -66,7 +66,7 @@ public sealed class LlmChatWidgetTests
             services => services.AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => client)))
             .WithInput(w => w.Prompt, "Hello");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal(ChatRole.User, Assert.Single(client.Messages).Role);
         Assert.Equal(0.7f, client.Options!.Temperature);
@@ -82,7 +82,7 @@ public sealed class LlmChatWidgetTests
                 credential => throw new WidgetException($"No credential is named \"{credential.Name}\".", "Create it under Credentials."))))
             .WithInput(w => w.Prompt, "Hello");
 
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Equal("No credential is named \"Echo\".", exception.Message);
         Assert.Equal("Create it under Credentials.", exception.Recommendation);
@@ -91,7 +91,7 @@ public sealed class LlmChatWidgetTests
     [Fact]
     public async Task Execute_NoPromptLinked_FailsAsAMissingInput()
     {
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<LlmChatWidget>(Configure).ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<LlmChatWidget>(Configure).RunAsync(Token));
 
         Assert.Equal("The input \"Prompt\" has no value.", exception.Message);
     }
@@ -101,7 +101,7 @@ public sealed class LlmChatWidgetTests
     {
         var harness = new WidgetTestHarness<LlmChatWidget>(w => w.Credential = new CredentialRef("Echo")).WithInput(w => w.Prompt, "Hello");
 
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Equal("\"Model\" is required.", exception.Message);
     }
@@ -115,7 +115,7 @@ public sealed class LlmChatWidgetTests
             w.Temperature = 3;
         }).WithInput(w => w.Prompt, "Hello");
 
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
         Assert.Equal("\"Temperature\" must be a number from 0 to 2.", exception.Message);
     }
@@ -125,7 +125,7 @@ public sealed class LlmChatWidgetTests
     {
         var harness = new WidgetTestHarness<LlmChatWidget>(Configure).WithInput(w => w.Prompt, "Hello");
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.ExecuteAsync(new CancellationToken(canceled: true)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.RunAsync(new CancellationToken(canceled: true)));
     }
 
     [Fact]

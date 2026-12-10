@@ -32,4 +32,12 @@ internal static partial class WidgetLog
     /// <param name="reference">The reference shown to the user.</param>
     [LoggerMessage(EventId = 1002, Level = LogLevel.Error, Message = "Widget {WidgetType} ({WidgetId}) failed unexpectedly; reference {Reference}")]
     public static partial void FailedUnexpectedly(ILogger logger, Exception exception, string widgetType, string widgetId, string reference);
+
+    /// <summary>Logs that disposing a widget after its run failed; the run's outcome stands.</summary>
+    /// <param name="logger">The run's logger.</param>
+    /// <param name="exception">The failure.</param>
+    /// <param name="widgetType">The widget type id.</param>
+    /// <param name="widgetId">The widget instance id.</param>
+    [LoggerMessage(EventId = 1003, Level = LogLevel.Warning, Message = "Widget {WidgetType} ({WidgetId}) failed to clean up")]
+    public static partial void CleanupFailed(ILogger logger, Exception exception, string widgetType, string widgetId);
 }

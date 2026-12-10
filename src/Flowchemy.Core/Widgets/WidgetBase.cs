@@ -5,13 +5,15 @@ namespace Flowchemy.Core.Widgets;
 
 /// <summary>
 /// The base class of every widget. Derive from it, declare ports and properties with attributes, and put the
-/// behaviour in <see cref="ExecuteCoreAsync"/>. Required-input and property checks, the logging scope, timing,
-/// cancellation and error wrapping happen here once, for every widget (<c>docs/WIDGET_GUIDE.md</c>).
+/// behaviour in <see cref="ExecuteCoreAsync"/>. <see cref="RunAsync"/> is the one sealed run lifecycle (R1.47,
+/// DEC-044): requirement and property checks, the logging scope, timing, cancellation, error wrapping and cleanup
+/// happen there once, for every widget (<c>docs/WIDGET_GUIDE.md</c>).
 /// </summary>
 /// <remarks>
 /// Overriders: keep a public parameterless constructor (the serializer and the catalog create widgets), get services
 /// from <see cref="IWidgetContext.Services"/>, pass the cancellation token on, and throw <see cref="WidgetException"/>
-/// for expected failures.
+/// for expected failures. A widget that holds resources implements <see cref="IAsyncDisposable"/> or
+/// <see cref="IDisposable"/>; <see cref="RunAsync"/> disposes it when the run ends, even after a failure.
 /// </remarks>
 public abstract class WidgetBase
 {
@@ -20,8 +22,11 @@ public abstract class WidgetBase
     protected WidgetBase() => WidgetMetadata.For(GetType()).BindPorts(this);
 
     /// <summary>
-    /// Runs the widget: checks its properties and required inputs, then calls <see cref="ExecuteCoreAsync"/> inside a
-    /// logging scope and logs how long it took.
+    /// Runs the widget's lifecycle (DEC-044). In order: checks its properties and required inputs; calls
+    /// <see cref="ExecuteCoreAsync"/> inside a logging scope; logs how long it took; and disposes the widget when it
+    /// holds resources, even after a failure or cancellation. The engine does the parts that need the whole run before
+    /// and after this call: it resolves inputs (Combine, converters, shared read-only values), looks up the step cache,
+    /// applies the time and output-size quotas and redacts what leaves the server.
     /// </summary>
     /// <param name="context">What the widget can see and do during this run.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
@@ -31,18 +36,17 @@ public abstract class WidgetBase
     /// generic message with a reference, and the details go to the log only.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
-    public async Task ExecuteAsync(IWidgetContext context, CancellationToken cancellationToken)
+    public async Task RunAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
 
         var metadata = WidgetMetadata.For(GetType());
-        ThrowIfNotReady(metadata, context);
-
         using var scope = WidgetLog.BeginWidgetScope(context.Logger, metadata.Widget.Id, context.Run.WidgetId);
         var started = Stopwatch.GetTimestamp();
         try
         {
+            ThrowIfNotReady(metadata, context);
             await ExecuteCoreAsync(context, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsUnexpected(exception, cancellationToken))
@@ -53,6 +57,10 @@ public abstract class WidgetBase
                 $"{metadata.Widget.Name} failed unexpectedly (reference: {reference}).",
                 "Try again. If it keeps failing, give this reference to whoever runs this Flowchemy server.",
                 exception);
+        }
+        finally
+        {
+            await DisposeAsync(metadata, context).ConfigureAwait(false);
         }
 
         WidgetLog.Finished(context.Logger, metadata.Widget.Id, context.Run.WidgetId, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
@@ -67,6 +75,26 @@ public abstract class WidgetBase
     /// <param name="cancellationToken">Cancels the run; pass it to every asynchronous call.</param>
     /// <returns>A task that completes when the work is done.</returns>
     protected abstract Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken);
+
+    // Cleanup must not hide the run's own outcome, so a failing Dispose is logged and swallowed.
+    private async Task DisposeAsync(WidgetMetadata metadata, IWidgetContext context)
+    {
+        try
+        {
+            if (this is IAsyncDisposable asyncDisposable)
+            {
+                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+            }
+            else if (this is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
+        catch (Exception exception)
+        {
+            WidgetLog.CleanupFailed(context.Logger, exception, metadata.Widget.Id, context.Run.WidgetId);
+        }
+    }
 
     private static bool IsUnexpected(Exception exception, CancellationToken cancellationToken) =>
         exception is not WidgetException && !(exception is OperationCanceledException && cancellationToken.IsCancellationRequested);

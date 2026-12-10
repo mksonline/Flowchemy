@@ -53,6 +53,7 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `formatVersion` | yes | integer; current = 1 |
 | | `name` | yes | 1–100 characters |
 | | `description` | no | |
+| | `category` | no | up to 50 characters; groups projects on the Projects page (Q16) |
 | | `exportedAt`, `exportedBy` | no | informational |
 | | `workflows` | yes | at least one |
 | Workflow | `id` | yes | unique in the project; same rules as widget ids |
@@ -125,10 +126,14 @@ Unknown widget type "flowchemy.promt-template".
 | FCH4005 | error | Cycle (shows its route, e.g. `a → b → a`; one cycle at a time) | Remove one link in the cycle. |
 | FCH4006 | warning | Required input not linked | Link an upstream widget to it. |
 | FCH4007 | error | More widgets than a run allows (runs only) | Split the workflow, or raise `Flowchemy:Limits:MaxWidgetsPerRun`. |
+| FCH4008 | warning | A widget ran without a source that failed, because its input is set to `continue` (runs only) | Fix the source, or set the input to `wait`. |
 | FCH5001 | warning | Credential not found in this workspace | Create a credential with that name, or pick another one in the widget. |
 | FCH5002 | warning | File not found in this workspace | Upload the file in the Document Loader. |
+| FCH6001 | info | A step took at least `Flowchemy:Limits:SlowStepSeconds` (runs only) | Use a smaller or local model, or send it less text. |
+| FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
+| FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick an Ollama or OpenAI-compatible credential for real answers. |
 
-On **run**, FCH4006, FCH5001 and FCH5002 are errors. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
+On **run**, FCH4006, FCH5001 and FCH5002 are errors. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 
 ## 6. Versioning and migrations
 - `formatVersion` describes the document structure. The reader supports every earlier version through a chain of `IFormatMigration`s; the writer always writes the current version.
@@ -136,4 +141,4 @@ On **run**, FCH4006, FCH5001 and FCH5002 are errors. The engine's checks (`Workf
 - A file newer than the app is rejected with FCH1003; nothing is guessed.
 
 ## 7. JSON Schema
-`docs/schema/flowchemy-project.schema.json` (created in Iteration 1 · M5) describes the document structure so editors such as VS Code can validate as you type; exports reference it in `$schema`. Widget-specific property rules aren't in the schema; the import pipeline checks them.
+[`docs/schema/flowchemy-project.schema.json`](schema/flowchemy-project.schema.json) (JSON Schema 2020-12) describes the document structure so editors such as VS Code can validate as you type; exports reference it in `$schema`. Widget-specific property rules aren't in the schema; the import pipeline checks them. Unknown fields are allowed, as the reader only warns about them (FCH2006). `ProjectSchemaTests` keeps the schema's fields, choices, limits and id patterns in step with the model and the reader.

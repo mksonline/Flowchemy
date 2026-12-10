@@ -13,6 +13,8 @@ namespace Flowchemy.Core.Runs;
 [JsonDerivedType(typeof(WidgetStarted), "widgetStarted")]
 [JsonDerivedType(typeof(WidgetSucceeded), "widgetSucceeded")]
 [JsonDerivedType(typeof(WidgetFailed), "widgetFailed")]
+[JsonDerivedType(typeof(WidgetSkipped), "widgetSkipped")]
+[JsonDerivedType(typeof(IssueRaised), "issueRaised")]
 [JsonDerivedType(typeof(ResultPublished), "resultPublished")]
 [JsonDerivedType(typeof(RunCompleted), "runCompleted")]
 public abstract record RunEvent;

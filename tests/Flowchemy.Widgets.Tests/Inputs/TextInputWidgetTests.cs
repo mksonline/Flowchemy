@@ -14,7 +14,7 @@ public sealed class TextInputWidgetTests
     {
         var harness = new WidgetTestHarness<TextInputWidget>(w => w.Value = "Hello");
 
-        await harness.ExecuteAsync(Token);
+        await harness.RunAsync(Token);
 
         Assert.Equal("Hello", harness.Output(w => w.Text));
     }
@@ -26,7 +26,7 @@ public sealed class TextInputWidgetTests
     [Fact]
     public async Task Execute_NoValue_FailsAsRequired()
     {
-        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<TextInputWidget>().ExecuteAsync(Token));
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => new WidgetTestHarness<TextInputWidget>().RunAsync(Token));
 
         Assert.Equal("\"Text\" is required.", exception.Message);
     }
@@ -36,7 +36,7 @@ public sealed class TextInputWidgetTests
     {
         var harness = new WidgetTestHarness<TextInputWidget>(w => w.Value = "Hello");
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.ExecuteAsync(new CancellationToken(canceled: true)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.RunAsync(new CancellationToken(canceled: true)));
     }
 
     [Fact]

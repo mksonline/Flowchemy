@@ -21,6 +21,18 @@ public sealed class FlowchemyLimits
     /// <summary>The most characters of an output shown in its run preview; 1000 by default.</summary>
     public int MaxPreviewLength { get; set; } = 1000;
 
+    /// <summary>The most characters one widget output may have as text (the output-size quota, DEC-044); 1,000,000 by default.</summary>
+    public int MaxOutputCharacters { get; set; } = 1_000_000;
+
+    /// <summary>How many steps the step cache keeps across all workspaces (DEC-044); 500 by default.</summary>
+    public int StepCacheSize { get; set; } = 500;
+
+    /// <summary>How long a cached step stays usable, in minutes (DEC-044); 30 by default.</summary>
+    public int StepCacheMinutes { get; set; } = 30;
+
+    /// <summary>How long a step may take before the Step Inspector recommends a change (FCH6001), in seconds; 30 by default.</summary>
+    public int SlowStepSeconds { get; set; } = 30;
+
     /// <summary>
     /// How many sensitive requests (sign-in, setup, credential tests, imports, runs) one client address may make per
     /// minute and policy; 20 by default.

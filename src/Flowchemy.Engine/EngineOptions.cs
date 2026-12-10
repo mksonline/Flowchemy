@@ -14,4 +14,16 @@ public sealed record EngineOptions
 
     /// <summary>The most characters of an output shown in its run preview; 1000 by default.</summary>
     public int MaxPreviewLength { get; init; } = 1000;
+
+    /// <summary>The most characters one output may have as text (the output-size quota, DEC-044); 1,000,000 by default.</summary>
+    public int MaxOutputCharacters { get; init; } = 1_000_000;
+
+    /// <summary>How many steps the step cache keeps across all workspaces, oldest dropped first; 500 by default.</summary>
+    public int StepCacheSize { get; init; } = 500;
+
+    /// <summary>How long a cached step stays usable; 30 minutes by default.</summary>
+    public int StepCacheMinutes { get; init; } = 30;
+
+    /// <summary>A step that takes at least this long gets a recommendation (FCH6001); 30 seconds by default.</summary>
+    public int SlowStepSeconds { get; init; } = 30;
 }

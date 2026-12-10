@@ -541,6 +541,8 @@ export function attach(root, dotnet, options) {
         } else if (done.kind === "move") {
             cancelAnimationFrame(done.frame);
             if (!done.moved) {
+                // The pointer capture keeps the click from the card, so a press without a move selects it here.
+                dotnet.invokeMethodAsync("NodeClicked", done.node);
                 return;
             }
 

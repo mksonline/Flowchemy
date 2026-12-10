@@ -7,7 +7,7 @@ namespace Flowchemy.Engine;
 public static class EngineServiceCollectionExtensions
 {
     /// <summary>
-    /// Adds <see cref="WorkflowValidator"/> (singleton) and <see cref="WorkflowRunner"/> (scoped, so widgets get the
+    /// Adds <see cref="WorkflowValidator"/> and the <see cref="StepCache"/> (singletons) and <see cref="WorkflowRunner"/> (scoped, so widgets get the
     /// services of the request that started the run), plus <see cref="TimeProvider.System"/> and the options unless
     /// they are already registered. The widget catalog comes from <c>AddFlowchemyWidgets</c>.
     /// </summary>
@@ -20,6 +20,7 @@ public static class EngineServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton(options ?? new EngineOptions());
         services.TryAddSingleton<WorkflowValidator>();
+        services.TryAddSingleton(provider => new StepCache(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<EngineOptions>()));
         services.TryAddScoped<WorkflowRunner>();
         return services;
     }

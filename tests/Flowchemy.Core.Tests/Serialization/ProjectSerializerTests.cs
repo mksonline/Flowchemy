@@ -81,6 +81,26 @@ public sealed class ProjectSerializerTests
     }
 
     [Fact]
+    public void Write_ProjectWithCategory_WritesItAfterTheDescriptionAndReadsItBack()
+    {
+        var project = new ProjectDocument
+        {
+            Name = "Tiny",
+            Description = "Small",
+            Category = "Demos",
+            Workflows = [new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }],
+        };
+
+        var json = ProjectSerializer.Write(project);
+        var result = ProjectSerializer.Read(json);
+
+        Assert.Contains("\"description\": \"Small\",\n  \"category\": \"Demos\",", json, StringComparison.Ordinal);
+        Assert.True(result.Succeeded, Describe(result));
+        Assert.Equal("Demos", result.Project!.Category);
+        Assert.Equal(json, ProjectSerializer.Write(result.Project));
+    }
+
+    [Fact]
     public void Write_TextWithQuotesAndAccents_KeepsItReadable()
     {
         var project = new ProjectDocument
