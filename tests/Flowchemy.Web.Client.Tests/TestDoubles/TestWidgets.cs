@@ -82,6 +82,7 @@ public static class TestWidgets
         properties:
         [
             Property("assistant", "Assistant", Editors.Assistant, "assistant"),
+            Property("credential", "Connection", Editors.Credential, "credential"),
             Property("role", "Role", Editors.Role),
             Property("roleDials", "Role dials", Editors.RoleDials, "dictionary"),
         ]);

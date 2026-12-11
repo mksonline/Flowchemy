@@ -66,6 +66,20 @@ public sealed class AssistantPropertyEditorTests : ClientTestContext
     }
 
     [Fact]
+    public async Task Credential_Optional_CanBeClearedToSwitchToAnAssistant()
+    {
+        _session.SetResources(["Local Ollama"], [], WorkspaceNames.Of([], [], []));
+        _model.SetProperty("assisted", "credential", JsonValue.Create("Local Ollama"));
+        var cut = RenderField("assisted", "credential");
+        var select = cut.FindComponent<MudSelect<string>>();
+
+        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(null));
+
+        Assert.True(select.Instance.Clearable);
+        Assert.False(_model.Find("assisted")!.IsSet("credential"));
+    }
+
+    [Fact]
     public void RoleDials_NoRole_SaysToPickOne()
     {
         var cut = RenderField("assisted", "roleDials");

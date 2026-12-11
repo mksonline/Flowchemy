@@ -144,19 +144,36 @@ public sealed class OutboundRequestGuard
         var addresses = IPAddress.TryParse(host, out var literal)
             ? [literal]
             : await _resolver.ResolveAsync(host, cancellationToken).ConfigureAwait(false);
-        var address = addresses.FirstOrDefault(IsAllowed) ?? throw new OutboundRequestBlockedException(BlockedMessage(host));
+        var allowed = addresses.Where(IsAllowed).ToList();
+        if (allowed.Count == 0)
+        {
+            throw new OutboundRequestBlockedException(BlockedMessage(host));
+        }
 
-        var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-        try
+        // Try each allowed address in order, as a browser does: "localhost" resolves to ::1 first, and a server such as
+        // Ollama may listen on 127.0.0.1 only. Blocked addresses are never tried.
+        SocketException? last = null;
+        foreach (var address in allowed)
         {
-            await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), cancellationToken).ConfigureAwait(false);
-            return new NetworkStream(socket, ownsSocket: true);
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), cancellationToken).ConfigureAwait(false);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (SocketException exception)
+            {
+                socket.Dispose();
+                last = exception;
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
         }
-        catch
-        {
-            socket.Dispose();
-            throw;
-        }
+
+        throw last!;
     }
 
     /// <summary>Creates the message handler of the guarded <see cref="HttpClient"/>.</summary>

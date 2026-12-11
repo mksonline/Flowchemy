@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Flowchemy.Core.Widgets;
 using Flowchemy.Engine;
 using Flowchemy.Infrastructure.ApiKeys;
 using Flowchemy.Infrastructure.Data;
@@ -33,5 +37,53 @@ internal sealed class WorkspaceReferences(FlowchemyDbContext db, ApiKeyUsage key
             { Value: { } value } => ApiKeyGrant.Granted(value),
             _ => ApiKeyGrant.Refused(result.Message!, result.Recommendation!),
         };
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The stamp hashes the saved settings, an assistant's together with its credential's, since the assistant talks
+    /// through it. The credential's secret goes in encrypted, and only into the hash.
+    /// </remarks>
+    public async Task<string?> GetSettingsStampAsync(string editor, string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(editor);
+        ArgumentNullException.ThrowIfNull(name);
+        var parts = new List<string?>();
+        var credentialName = name;
+        if (editor == Editors.Assistant)
+        {
+            var assistant = await db.Assistants.AsNoTracking()
+                .FirstOrDefaultAsync(row => row.Name == name, cancellationToken)
+                .ConfigureAwait(false);
+            if (assistant is null)
+            {
+                return null;
+            }
+
+            parts.AddRange([
+                assistant.CredentialName, assistant.Model, assistant.Role, assistant.RoleDials, assistant.SystemPrompt,
+                assistant.Temperature?.ToString("R", CultureInfo.InvariantCulture),
+                assistant.MaxOutputTokens?.ToString(CultureInfo.InvariantCulture),
+            ]);
+            credentialName = assistant.CredentialName;
+        }
+        else if (editor != Editors.Credential)
+        {
+            return null;
+        }
+
+        var credential = await db.Credentials.AsNoTracking()
+            .Where(row => row.Name == credentialName)
+            .Select(row => new { row.Kind, row.Settings, row.ProtectedSecrets })
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (credential is null && editor == Editors.Credential)
+        {
+            return null;
+        }
+
+        parts.AddRange([credential?.Kind, credential?.Settings, credential?.ProtectedSecrets]);
+        var text = string.Join('\u001f', parts.Select(part => part ?? "\u0000"));
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 }

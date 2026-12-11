@@ -175,6 +175,25 @@ public sealed class RunReferencesTests
         Assert.False(Assert.Single(third.OfType<WidgetSucceeded>()).FromCache);
     }
 
+    [Theory]
+    [InlineData("assistant", "Local")]
+    [InlineData("credential", "Ollama")]
+    public async Task RunAsync_NamedSettingsEdited_StepIsNotReusedFromTheCache(string property, string name)
+    {
+        var references = new FakeReferences { Stamps = { [$"{property}:{name}"] = "1" } };
+        var harness = Harness(references);
+        var workflow = Workflow([Node("a", "test.assisted", new JsonObject { [property] = name })]);
+        var options = new RunOptions { UseCache = true };
+
+        await harness.RunAsync(workflow, options, Token);
+        var second = await harness.RunAsync(workflow, options, Token);
+        references.Stamps[$"{property}:{name}"] = "2";
+        var third = await harness.RunAsync(workflow, options, Token);
+
+        Assert.True(Assert.Single(second.OfType<WidgetSucceeded>()).FromCache);
+        Assert.False(Assert.Single(third.OfType<WidgetSucceeded>()).FromCache);
+    }
+
     [Fact]
     public async Task RunAsync_InvalidExpression_FailsBeforeTheRunWithFch3007()
     {
@@ -240,6 +259,8 @@ public sealed class RunReferencesTests
 
         public List<ApiKeyUse> Uses { get; } = [];
 
+        public Dictionary<string, string> Stamps { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         public Task<IReadOnlyDictionary<string, string>> GetVariablesAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(Variables, StringComparer.OrdinalIgnoreCase));
 
@@ -248,5 +269,8 @@ public sealed class RunReferencesTests
             Uses.Add(use);
             return Task.FromResult(Refusal ?? (Keys.TryGetValue(use.Name, out var value) ? ApiKeyGrant.Granted(value) : ApiKeyGrant.Missing(use.Name)));
         }
+
+        public Task<string?> GetSettingsStampAsync(string editor, string name, CancellationToken cancellationToken) =>
+            Task.FromResult(Stamps.GetValueOrDefault($"{editor}:{name}"));
     }
 }

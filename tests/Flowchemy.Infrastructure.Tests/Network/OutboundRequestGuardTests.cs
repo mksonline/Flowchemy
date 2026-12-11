@@ -152,6 +152,36 @@ public sealed class OutboundRequestGuardTests
     }
 
     [Fact]
+    public async Task Send_FirstAddressRefuses_TriesTheNextAllowedOne()
+    {
+        // "localhost" resolves to ::1 first, while Ollama listens on 127.0.0.1 only (found in the M6 demo).
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var server = AnswerOnceAsync(listener);
+        var guard = Guard(resolver: new FakeHostResolver(new() { ["ollama.test"] = [IPAddress.IPv6Loopback, IPAddress.Parse("169.254.0.1"), IPAddress.Loopback] }));
+        using var client = new HttpClient(guard.CreateHandler());
+
+        var body = await client.GetStringAsync(new Uri($"http://ollama.test:{port}/api/tags"), Token);
+
+        Assert.Equal("ok", body);
+        await server;
+    }
+
+    [Fact]
+    public async Task Send_EveryAddressRefuses_FailsCleanly()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        var guard = Guard(resolver: new FakeHostResolver(new() { ["ollama.test"] = [IPAddress.IPv6Loopback, IPAddress.Loopback] }));
+        using var client = new HttpClient(guard.CreateHandler());
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri($"http://ollama.test:{port}/"), Token));
+    }
+
+    [Fact]
     public async Task Send_NothingListening_FailsCleanly()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);

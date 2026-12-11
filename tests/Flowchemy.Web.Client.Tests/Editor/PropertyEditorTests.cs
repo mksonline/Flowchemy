@@ -312,7 +312,7 @@ public sealed class PropertyEditorTests : ClientTestContext
         Assert.DoesNotContain("$api:", Popovers.Markup, StringComparison.Ordinal);
         MenuItem("$var:Audience").Click();
 
-        Assert.Equal("2 * $var:Audience", Value("fields", "total"));
+        cut.WaitForAssertion(() => Assert.Equal("2 * $var:Audience", Value("fields", "total")), TimeSpan.FromSeconds(5));
         cut.WaitForAssertion(() => Assert.Contains("Looks right.", cut.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
     }
 

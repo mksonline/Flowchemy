@@ -256,7 +256,8 @@ public sealed class WorkflowRunner
 
         useCache &= !fill.UsesKeys; // a step that sends a key reaches a server each time, within the key's limits
         var inputs = RunWidgetContext.Inputs(widget, outputs);
-        var key = StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs);
+        var settings = await references.StampSettingsAsync(widget, fill.Filled, cancellationToken).ConfigureAwait(false);
+        var key = StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs, settings);
         var started = _time.GetTimestamp();
         IReadOnlyList<ResultPublished> published;
         CachedStep? cached = null;

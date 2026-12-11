@@ -155,6 +155,22 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_AssistantEdited_LlmStepIsNotReusedFromTheCache()
+    {
+        var created = await _client.PostAsJsonAsync("api/v1/assistants", AssistantApiTests.Input("Helper"), Ct);
+        var id = (await created.Content.ReadFromJsonAsync<AssistantDto>(Ct))!.Id;
+        var project = WithAssistant("Helper");
+
+        await RunEventsAsync(project);
+        var second = await RunEventsAsync(project);
+        await _client.PutAsJsonAsync($"api/v1/assistants/{id}", AssistantApiTests.Input("Helper") with { SystemPrompt = "Be thorough." }, Ct);
+        var third = await RunEventsAsync(project);
+
+        Assert.True(LlmStep(second).FromCache);
+        Assert.False(LlmStep(third).FromCache);
+    }
+
+    [Fact]
     public async Task Run_MissingAssistant_FailsWithFch5003()
     {
         var completed = await RunAsync(WithAssistant("Nobody"));
@@ -220,6 +236,9 @@ public sealed class ProjectConfigurationApiTests : IAsyncLifetime
 
     private Task<HttpResponseMessage> ConfigureAsync(ProjectConfiguration configuration) =>
         _client.PutAsJsonAsync($"api/v1/projects/{_projectId}/configuration", configuration, Ct);
+
+    private static WidgetSucceeded LlmStep(List<RunEvent> events) =>
+        Assert.Single(events.OfType<WidgetSucceeded>(), step => step.WidgetId == "llm");
 
     private async Task<RunCompleted> RunAsync(string projectText) => Assert.IsType<RunCompleted>((await RunEventsAsync(projectText))[^1]);
 
