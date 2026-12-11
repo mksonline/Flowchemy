@@ -28,7 +28,7 @@ Candidate work grouped by theme. `/iteration-new` pulls items from here and mark
 - More providers through `ICredentialKind`: Azure OpenAI (Entra ID), Anthropic, Google, AWS Bedrock.
 
 ## From the owner's screenshots → Iteration 1 (Q11, R1.36–R1.42)
-Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketplace and Save as template are defined and planned in Iteration 1 (M7–M9). What stays here:
+Assistants, Tools, Variables, API Keys, Document Stores, Executions, the Marketplace and Save as template are defined and planned in Iteration 1 (M6–M8). What stays here:
 - Sharing templates between installs through an online marketplace.
 - The workflow's `</>` panel: calling a workflow from outside, which needs the public API (see Platform).
 - Agents that pick tools by themselves (see AI).
