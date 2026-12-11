@@ -13,7 +13,7 @@ public static class AppSections
     [
         new("projects", "Projects", Icons.Material.Filled.AccountTree, "Build workflows from widgets: load documents, prompt a model and get the result."),
         new("executions", "Executions", Icons.Material.Filled.PlayCircle, "Every run of every project, newest first: its status, start time and duration, each widget's result and any errors.", "M9"),
-        new("assistants", "Assistants", Icons.Material.Filled.SmartToy, "Ready-made model setups (a credential, a model and a system prompt) that any project can use by name.", "M7"),
+        new("assistants", "Assistants", Icons.Material.Filled.SmartToy, "Ready-made model setups (a credential, a model, a role and a system prompt) that any project can use by name."),
         new("marketplace", "Marketplace", Icons.Material.Filled.Storefront, "Starter templates and your own, saved from a project with Save as template. Use one to start a new project.", "M9"),
         new("tools", "Tools", Icons.Material.Filled.Build, "Your own PowerShell and Python scripts, run by the Run Tool widget with time and output limits. Off until the administrator turns them on.", "M8"),
         new("credentials", "Credentials", Icons.Material.Filled.Key, "Connections to model servers. Widgets refer to them by name. Secrets are encrypted on the server and never shown again."),

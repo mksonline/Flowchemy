@@ -41,6 +41,9 @@ public sealed class EditorSession
     /// <summary>Gets the workspace's credentials, by name, for credential fields.</summary>
     public IReadOnlyList<string> Credentials { get; private set; } = [];
 
+    /// <summary>Gets the workspace's assistants, by name, for assistant fields (R1.36).</summary>
+    public IReadOnlyList<string> Assistants { get; private set; } = [];
+
     /// <summary>Gets the project's files, for file fields.</summary>
     public IReadOnlyList<StoredFileDto> Files { get; private set; } = [];
 
@@ -87,6 +90,14 @@ public sealed class EditorSession
         Credentials = credentials;
         Files = files;
         Model.Names = names;
+        Raise();
+    }
+
+    /// <summary>Sets the workspace's assistants once they are loaded.</summary>
+    /// <param name="assistants">The assistants' names.</param>
+    public void SetAssistants(IReadOnlyList<string> assistants)
+    {
+        Assistants = assistants;
         Raise();
     }
 

@@ -1,3 +1,4 @@
+using Flowchemy.Core.Expressions;
 using Flowchemy.Core.References;
 
 namespace Flowchemy.Web.Client.Editor;
@@ -5,22 +6,18 @@ namespace Flowchemy.Web.Client.Editor;
 /// <summary>
 /// Checks an Expression field while it is typed (R1.49, DEC-046): its syntax and the names it uses. It reads
 /// <c>$var:</c> names, <c>steps.&lt;label&gt;.&lt;field&gt;</c>, <c>item</c>, <c>index</c>, <c>round</c> and the
-/// allowed functions, and never <c>$api:</c> or <c>$store:</c>. It doesn't evaluate anything: the sandboxed evaluator
-/// arrives in M6, and it will apply the same rules.
+/// allowed functions, and never <c>$api:</c> or <c>$store:</c>. It doesn't evaluate anything; when it finds nothing,
+/// Core's parser (<see cref="Expression.Parse"/>), the one the engine evaluates with, reads the expression too.
 /// </summary>
 public static class ExpressionCheck
 {
-    /// <summary>The longest expression, in characters.</summary>
-    public const int MaxLength = 1000;
+    /// <summary>The longest expression, in characters (<see cref="ExpressionLanguage.MaxLength"/>).</summary>
+    public const int MaxLength = ExpressionLanguage.MaxLength;
 
-    /// <summary>The functions an expression may call.</summary>
-    public static IReadOnlySet<string> Functions { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        "abs", "avg", "ceiling", "coalesce", "concat", "contains", "floor", "format", "if", "len", "lower", "max", "min",
-        "now", "pow", "round", "sqrt", "sum", "today", "trim", "upper",
-    };
+    /// <summary>The functions expressions can call (<see cref="ExpressionLanguage.Functions"/>).</summary>
+    public static IReadOnlySet<string> Functions => ExpressionLanguage.Functions;
 
-    private static readonly HashSet<string> Words = new(StringComparer.OrdinalIgnoreCase) { "item", "index", "round", "true", "false", "null" };
+    private static IReadOnlySet<string> Words => ExpressionLanguage.Words;
 
     private static readonly string[] Operators = ["==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "%", "^", "<", ">", "=", "?", ":"];
 
@@ -183,6 +180,18 @@ public static class ExpressionCheck
         if (problems.Count == 0 && any && expectValue)
         {
             problems.Add("The expression ends with an operator. Add the value that follows it.");
+        }
+
+        if (problems.Count == 0 && any)
+        {
+            try
+            {
+                Expression.Parse(text);
+            }
+            catch (ExpressionException exception)
+            {
+                problems.Add(exception.Message);
+            }
         }
 
         return problems;

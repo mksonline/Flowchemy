@@ -99,7 +99,6 @@ public sealed class ProjectPageTests : ClientTestContext
     }
 
     [Theory]
-    [InlineData("Configuration", "Configuration arrives in milestone M6 of this iteration.")]
     [InlineData("Save as template", "Save as template arrives in milestone M8 of this iteration.")]
     public void SettingsMenu_ActionNotBuiltYet_SaysWhenItArrives(string item, string message)
     {
@@ -123,6 +122,22 @@ public sealed class ProjectPageTests : ClientTestContext
 
         dialogs.WaitForAssertion(() => Assert.Contains("Files of Hello World", dialogs.Markup, StringComparison.Ordinal));
         Assert.Contains($"GetFiles {_project.Id}", Api.Calls);
+    }
+
+    [Fact]
+    public void SettingsMenu_Configuration_SavesTheTimeAndDefaultAssistant()
+    {
+        Api.AddAssistant("Reviewer");
+        var dialogs = RenderHosts();
+        var cut = RenderPage();
+        cut.Find("button[aria-label='Project settings']").Click();
+
+        MenuItem("Configuration").Click();
+        dialogs.WaitForAssertion(() => Assert.NotNull(dialogs.Find("#configuration-timeout")));
+        dialogs.Find("#configuration-timeout").Change("45");
+        dialogs.Find("#configuration-save").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains($"ConfigureProject {_project.Id}||45", Api.Calls));
     }
 
     [Theory]

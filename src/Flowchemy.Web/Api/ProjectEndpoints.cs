@@ -21,6 +21,8 @@ internal static class ProjectEndpoints
     public static void MapProjectEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/projects", ListAsync);
+        api.MapGet("/projects/categories", CategoriesAsync);
+        api.MapPut("/projects/{id:guid}/configuration", ConfigureAsync);
         api.MapPost("/projects", CreateAsync);
         api.MapGet("/projects/{id:guid}", GetAsync);
         api.MapPut("/projects/{id:guid}", UpdateAsync);
@@ -39,7 +41,36 @@ internal static class ProjectEndpoints
         ApiEndpoints.Utc(project.CreatedAt),
         ApiEndpoints.Utc(project.UpdatedAt),
         ProjectWidgets.Of(workflows, catalog),
-        project.Category);
+        project.Category,
+        ProjectConfigurations.Read(project.Configuration));
+
+    // The categories already in use, for the project dialog's suggestions (R1.13).
+    private static async Task<Ok<IReadOnlyList<string>>> CategoriesAsync(FlowchemyDbContext db, CancellationToken cancellationToken)
+    {
+        var categories = await db.Projects.AsNoTracking().Where(project => project.Category != null).Select(project => project.Category!).ToListAsync(cancellationToken);
+        return TypedResults.Ok<IReadOnlyList<string>>([.. categories.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)]);
+    }
+
+    private static async Task<Results<NotFound, ValidationProblem, Ok<ProjectDto>>> ConfigureAsync(
+        Guid id, ProjectConfiguration input, FlowchemyDbContext db, IWidgetCatalog catalog, Engine.EngineOptions engine, TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var project = await db.Projects.Include(row => row.Workflows).FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
+        if (project is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (ProjectConfigurations.Validate(input, engine.WidgetTimeoutSeconds) is { Count: > 0 } errors)
+        {
+            return TypedResults.ValidationProblem(errors, title: "The configuration has problems.");
+        }
+
+        project.Configuration = ProjectConfigurations.Write(input);
+        project.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(cancellationToken);
+        return TypedResults.Ok(ToDto(project, project.Workflows, catalog));
+    }
 
     // Only the served page's workflows are loaded, to list the widgets each project uses.
     private static async Task<Results<ValidationProblem, Ok<ProjectPageDto>>> ListAsync(

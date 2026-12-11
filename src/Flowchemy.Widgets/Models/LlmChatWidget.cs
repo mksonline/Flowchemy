@@ -1,4 +1,6 @@
+using Flowchemy.Core.Roles;
 using Flowchemy.Core.Services;
+using Flowchemy.Core.Validation;
 using Flowchemy.Core.Widgets;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,14 +8,14 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Flowchemy.Widgets.Models;
 
 /// <summary>
-/// Sends a prompt to a chat model and returns the reply. The model server is reached through a credential, so the widget
-/// never handles secrets: a local Ollama, an OpenAI-compatible endpoint, or the offline Echo model.
+/// Sends a prompt to a chat model and returns the reply. It talks through an <see cref="Assistant"/> (R1.36) or through a
+/// credential and a model of its own; a <see cref="Role"/> (R1.52) overrides the assistant's role.
 /// </summary>
 [Widget("flowchemy.llm-chat", "LLM Chat", "Models", Icon = "SmartToy",
-    Description = "Sends a prompt to a chat model and returns the reply.")]
+    Description = "Sends a prompt to a chat model, directly or through an assistant, and returns the reply.")]
 public sealed class LlmChatWidget : WidgetBase
 {
-    /// <summary>The prompt to send.</summary>
+    /// <summary>The prompt.</summary>
     [Input("Prompt")]
     public Input<string> Prompt { get; } = new();
 
@@ -21,39 +23,94 @@ public sealed class LlmChatWidget : WidgetBase
     [Output("Response")]
     public Output<string> Response { get; } = new();
 
-    /// <summary>The credential that connects to the model server.</summary>
-    [Property("Connection", Required = true)]
+    /// <summary>A saved assistant of the workspace, as the alternative to <see cref="Credential"/> and <see cref="Model"/>.</summary>
+    [Property("Assistant", Description = "A saved model setup. Choose an assistant, or a connection and a model.")]
+    public AssistantRef Assistant { get; set; }
+
+    /// <summary>The credential to talk through when no assistant is chosen.</summary>
+    [Property("Connection")]
     public CredentialRef Credential { get; set; }
 
-    /// <summary>The model to use, for example <c>llama3.2</c>.</summary>
-    [Property("Model", Required = true, Placeholder = "e.g. llama3.2")]
+    /// <summary>The model when no assistant is chosen.</summary>
+    [Property("Model", Placeholder = "e.g. llama3.2")]
     public string Model { get; set; } = string.Empty;
 
-    /// <summary>Instructions sent before the prompt, if any.</summary>
+    /// <summary>A role that overrides the assistant's, such as <c>critic</c>.</summary>
+    [Property("Role", Editor = Editors.Role, Description = "Who does the work. With an assistant, this overrides its role.")]
+    public string? Role { get; set; }
+
+    /// <summary>The role's dial levels, from 1 to 5, by dial id.</summary>
+    [Property("Role dials", Editor = Editors.RoleDials, Group = PropertyGroup.Advanced)]
+    public Dictionary<string, string> RoleDials { get; set; } = [];
+
+    /// <summary>A system prompt of its own, added after the role's and the assistant's.</summary>
     [Property("System prompt", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
     public string? SystemPrompt { get; set; }
 
-    /// <summary>How varied the reply is, from 0 (most predictable) to 2 (most varied).</summary>
+    /// <summary>The temperature when no assistant is chosen.</summary>
     [Property("Temperature", Min = 0, Max = 2, Group = PropertyGroup.Advanced)]
     public double Temperature { get; set; } = 0.7;
 
-    /// <summary>The longest reply to generate, in tokens; the model's own limit when empty.</summary>
+    /// <summary>The most tokens a reply may have when no assistant is chosen.</summary>
     [Property("Max output tokens", Min = 1, Group = PropertyGroup.Advanced)]
     public int? MaxOutputTokens { get; set; }
 
     /// <inheritdoc />
+    public override IEnumerable<ValidationIssue> Validate()
+    {
+        var direct = !Credential.IsEmpty || !string.IsNullOrWhiteSpace(Model);
+        if (!Assistant.IsEmpty && direct)
+        {
+            yield return ValidationIssue.Error(
+                    IssueCodes.InvalidPropertyValue,
+                    "Choose an assistant, or a connection and a model, not both.",
+                    "Clear the assistant, or clear the connection and the model.")
+                .AtPath("assistant");
+        }
+        else if (Assistant.IsEmpty)
+        {
+            foreach (var (missing, path) in new[] { (Credential.IsEmpty, "credential"), (string.IsNullOrWhiteSpace(Model), "model") })
+            {
+                if (missing)
+                {
+                    yield return ValidationIssue.Error(
+                            IssueCodes.RequiredPropertyMissing,
+                            path == "credential" ? "Choose an assistant, or a connection." : "\"Model\" is required without an assistant.",
+                            "Pick an assistant, or set the connection and the model.")
+                        .AtPath(path);
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(Role) && RoleCatalog.Find(Role) is null)
+        {
+            yield return ValidationIssue.Error(
+                    IssueCodes.InvalidPropertyValue,
+                    $"\"{Role}\" isn't a role.",
+                    "Pick one of: " + string.Join(", ", RoleCatalog.Starter.Select(role => role.Id)) + ".")
+                .AtPath("role");
+        }
+    }
+
+    /// <inheritdoc />
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        var chat = await context.Services.GetRequiredService<IChatClientProvider>().GetAsync(Credential, cancellationToken);
+        var settings = Assistant.IsEmpty
+            ? new AssistantSettings { Credential = Credential, Model = Model, Temperature = Temperature, MaxOutputTokens = MaxOutputTokens }
+            : await context.Services.GetRequiredService<IAssistantProvider>().GetAsync(Assistant, cancellationToken);
+        var (roleId, dials) = string.IsNullOrWhiteSpace(Role) ? (settings.Role, settings.RoleDials) : (Role, RoleDials);
+        var ownPrompt = string.Join("\n\n", new[] { settings.SystemPrompt, SystemPrompt }.Where(text => !string.IsNullOrWhiteSpace(text)));
+        var systemPrompt = RoleCatalog.SystemPrompt(RoleCatalog.Find(roleId), dials, ownPrompt);
 
+        var chat = await context.Services.GetRequiredService<IChatClientProvider>().GetAsync(settings.Credential, cancellationToken);
         List<ChatMessage> messages = [];
-        if (!string.IsNullOrWhiteSpace(SystemPrompt))
+        if (systemPrompt is not null)
         {
-            messages.Add(new ChatMessage(ChatRole.System, SystemPrompt));
+            messages.Add(new ChatMessage(ChatRole.System, systemPrompt));
         }
 
         messages.Add(new ChatMessage(ChatRole.User, context.Get(Prompt)));
-        var options = new ChatOptions { ModelId = Model, Temperature = (float)Temperature, MaxOutputTokens = MaxOutputTokens };
+        var options = new ChatOptions { ModelId = settings.Model, Temperature = (float?)settings.Temperature, MaxOutputTokens = settings.MaxOutputTokens };
         var reply = await chat.GetResponseAsync(messages, options, cancellationToken);
         context.Set(Response, reply.Text);
     }

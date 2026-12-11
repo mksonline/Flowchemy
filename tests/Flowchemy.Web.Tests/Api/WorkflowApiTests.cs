@@ -285,7 +285,10 @@ public sealed class WorkflowApiTests : IAsyncLifetime
         var widgets = (await _client.GetFromJsonAsync<WidgetDescriptor[]>("api/v1/widgets", TestContext.Current.CancellationToken))!;
 
         Assert.Equal(
-            ["flowchemy.document-loader", "flowchemy.llm-chat", "flowchemy.prompt-template", "flowchemy.text-input", "flowchemy.text-output"],
+            [
+                "flowchemy.brief", "flowchemy.document-loader", "flowchemy.http-request", "flowchemy.llm-chat", "flowchemy.prompt-template",
+                "flowchemy.set-variable", "flowchemy.text-input", "flowchemy.text-output",
+            ],
             widgets.Select(widget => widget.TypeId).Order(StringComparer.Ordinal));
         var template = widgets.Single(widget => widget.TypeId == "flowchemy.prompt-template");
         Assert.True(template.Inputs.Single().Multiple);

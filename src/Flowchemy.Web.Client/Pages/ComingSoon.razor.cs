@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Components.Routing;
 namespace Flowchemy.Web.Client.Pages;
 
 /// <summary>
-/// The page of a section that a later milestone builds (owner decision Q11): Executions, Assistants, Marketplace,
+/// The page of a section that a later milestone builds (owner decision Q11): Executions, Marketplace,
 /// Tools, Variables, API Keys and Document Stores. It says what the section will do and when, so the navigation is
 /// complete today.
 /// </summary>

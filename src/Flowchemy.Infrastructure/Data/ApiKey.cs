@@ -16,6 +16,12 @@ public sealed class ApiKey : IWorkspaceOwned
     /// <summary>The longest value, in characters, before encryption.</summary>
     public const int MaxValueLength = 4000;
 
+    /// <summary>The most hosts a key may be bound to.</summary>
+    public const int MaxHosts = 20;
+
+    /// <summary>The longest stored host list, one host per line.</summary>
+    public const int MaxHostsLength = MaxHosts * 254;
+
     /// <summary>The key id.</summary>
     public Guid Id { get; set; }
 
@@ -39,4 +45,28 @@ public sealed class ApiKey : IWorkspaceOwned
 
     /// <summary>When the value was last set (UTC).</summary>
     public DateTime ValueSetAt { get; set; }
+
+    /// <summary>
+    /// The hosts the key may go to, one per line, in lower case (R1.51, DEC-047): <c>api.openai.com</c>, or
+    /// <c>*.example.com</c> for every subdomain. A key without hosts may go anywhere.
+    /// </summary>
+    public string? Hosts { get; set; }
+
+    /// <summary>The most uses per minute, or no limit.</summary>
+    public int? RequestsPerMinute { get; set; }
+
+    /// <summary>The most uses per calendar month (UTC), or no limit.</summary>
+    public int? RequestsPerMonth { get; set; }
+
+    /// <summary>The start of the minute <see cref="MinuteUses"/> counts (UTC).</summary>
+    public DateTime MinuteStart { get; set; }
+
+    /// <summary>The uses in the minute that started at <see cref="MinuteStart"/>.</summary>
+    public int MinuteUses { get; set; }
+
+    /// <summary>The month <see cref="MonthUses"/> counts, as <c>yyyy-MM</c>.</summary>
+    public string? Month { get; set; }
+
+    /// <summary>The uses in <see cref="Month"/>.</summary>
+    public int MonthUses { get; set; }
 }

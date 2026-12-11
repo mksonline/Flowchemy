@@ -49,6 +49,9 @@ internal static class RunEndpoints
             return TypedResults.NotFound();
         }
 
+        var configuration = ProjectConfigurations.Read(
+            await db.Projects.AsNoTracking().Where(row => row.Id == id).Select(row => row.Configuration).FirstOrDefaultAsync(cancellationToken));
+
         if (input.Document is null)
         {
             return Problem("document", "Send the workflow.");
@@ -72,9 +75,14 @@ internal static class RunEndpoints
             return Problem("targetWidgetId", $"The workflow has no widget \"{target}\".");
         }
 
-        var references = await WorkflowReferences.CheckAsync(workflow, catalog, db, IssueSeverity.Error, string.Empty, cancellationToken);
+        var references = await WorkflowReferences.CheckAsync(workflow, catalog, db, IssueSeverity.Error, string.Empty, cancellationToken, configuration);
         var workspaceId = db.CurrentWorkspaceId!.Value.ToString();
-        var options = new RunOptions { UseCache = input.UseCache, TargetWidgetId = input.TargetWidgetId };
+        var options = new RunOptions
+        {
+            UseCache = input.UseCache,
+            TargetWidgetId = input.TargetWidgetId,
+            WidgetTimeoutSeconds = configuration?.WidgetTimeoutSeconds,
+        };
         var events = references.Count > 0
             ? Refuse(workflow, references)
             : runner.RunAsync(workflow, workspaceId, options, context.RequestAborted);

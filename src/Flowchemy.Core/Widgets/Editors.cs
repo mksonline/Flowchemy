@@ -41,4 +41,23 @@ public static class Editors
     /// keep the path inside the store in a separate property.
     /// </summary>
     public const string Store = "store";
+
+    /// <summary>An assistant picker, inferred for <see cref="AssistantRef"/> properties (R1.36).</summary>
+    public const string Assistant = "assistant";
+
+    /// <summary>A role picker for a string property that holds a role id (R1.52, <see cref="Roles.RoleCatalog"/>).</summary>
+    public const string Role = "role";
+
+    /// <summary>
+    /// Sliders for the dials of the role chosen in the widget's <see cref="Role"/> property, for a key/value property
+    /// that holds levels by dial id (R1.52).
+    /// </summary>
+    public const string RoleDials = "role-dials";
+
+    /// <summary>
+    /// Earlier versions of the widget's text, for a key/value property whose keys are version numbers from 1 (R1.52,
+    /// Brief): at Save, the text of the widget's first <see cref="MultilineText"/> property becomes a new version when
+    /// it differs from the latest one; the editor shows the current version number and can restore an earlier one.
+    /// </summary>
+    public const string Versions = "versions";
 }

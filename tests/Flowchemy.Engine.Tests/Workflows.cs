@@ -15,7 +15,7 @@ internal static class Workflows
         typeof(SourceWidget), typeof(DocumentsWidget), typeof(JoinWidget), typeof(UpperWidget), typeof(SinkWidget),
         typeof(DocumentsSinkWidget), typeof(NumberWidget), typeof(QuietWidget), typeof(PickyWidget), typeof(WhoWidget),
         typeof(FailingWidget), typeof(RefusingWidget), typeof(WaitingWidget), typeof(CollectWidget), typeof(NamedWidget),
-        typeof(FlakyWidget), typeof(SlowWidget),
+        typeof(FlakyWidget), typeof(SlowWidget), typeof(CallWidget), typeof(RememberWidget),
     ]);
 
     public static WidgetNode Node(string id, string type, JsonObject? properties = null) =>

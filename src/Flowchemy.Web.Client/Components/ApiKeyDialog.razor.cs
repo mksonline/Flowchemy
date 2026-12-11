@@ -9,7 +9,8 @@ namespace Flowchemy.Web.Client.Components;
 /// <summary>
 /// Creates an API key or edits one (R1.39, owner decision Q19). A new key gets a name, an optional description and a
 /// value; an existing key keeps its name, and its description can change and its value be replaced by typing a new one.
-/// The stored value is never shown: the server never sends it. The dialog saves through the API itself, so a problem
+/// The stored value is never shown: the server never sends it. A key can be bound to hosts and limited in uses a minute
+/// and a month (R1.51). The dialog saves through the API itself, so a problem
 /// such as a name in use shows on its field and the dialog stays open. Open it with <see cref="ShowAsync"/>.
 /// </summary>
 public sealed partial class ApiKeyDialog : ApiPageBase
@@ -38,6 +39,14 @@ public sealed partial class ApiKeyDialog : ApiPageBase
     private string Value { get; set; } = string.Empty;
 
     private bool Revealed { get; set; }
+
+    private string Hosts { get; set; } = string.Empty;
+
+    private int? RequestsPerMinute { get; set; }
+
+    private int? RequestsPerMonth { get; set; }
+
+    private string MonthHelp => Existing is { UsesThisMonth: > 0 } key ? $"Used {key.UsesThisMonth} times this month" : "Empty: no limit";
 
     private bool MultiLine { get; set; }
 
@@ -80,7 +89,13 @@ public sealed partial class ApiKeyDialog : ApiPageBase
     }
 
     /// <inheritdoc />
-    protected override void OnInitialized() => Description = Existing?.Description ?? string.Empty;
+    protected override void OnInitialized()
+    {
+        Description = Existing?.Description ?? string.Empty;
+        Hosts = Existing?.Hosts ?? string.Empty;
+        RequestsPerMinute = Existing?.RequestsPerMinute;
+        RequestsPerMonth = Existing?.RequestsPerMonth;
+    }
 
     /// <inheritdoc />
     protected override Task LoadAsync() => Task.CompletedTask;
@@ -95,13 +110,18 @@ public sealed partial class ApiKeyDialog : ApiPageBase
         async () =>
         {
             var description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim();
+            var hosts = string.IsNullOrWhiteSpace(Hosts) ? null : Hosts.Trim();
             var saved = Existing is null
-                ? await Api.CreateApiKeyAsync(new ApiKeyCreateDto(Name.Trim(), description, Value), PageToken)
-                : await Api.UpdateApiKeyAsync(Existing.Id, new ApiKeyUpdateDto(description, Value.Length == 0 ? null : Value), PageToken);
+                ? await Api.CreateApiKeyAsync(new ApiKeyCreateDto(Name.Trim(), description, Value, hosts, RequestsPerMinute, RequestsPerMonth), PageToken)
+                : await Api.UpdateApiKeyAsync(
+                    Existing.Id, new ApiKeyUpdateDto(description, Value.Length == 0 ? null : Value, hosts, RequestsPerMinute, RequestsPerMonth), PageToken);
             Value = string.Empty;
             Dialog.Close(DialogResult.Ok(saved));
         },
         "name",
         "description",
-        "value");
+        "value",
+        "hosts",
+        "requestsPerMinute",
+        "requestsPerMonth");
 }

@@ -19,7 +19,7 @@
         <MudMenu @ref="_settingsMenu" Icon="@Icons.Material.Filled.Settings" AriaLabel="Project settings" Disabled="Busy" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" id="project-settings">
             <MudMenuItem Icon="@Icons.Material.Filled.FileUpload" OnClick="ImportAsync" id="import-menu">Import</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.FileDownload" Href="@ExportUrl" UserAttributes="ExportAttributes" OnClick="ExportStarted">Export</MudMenuItem>
-            <MudMenuItem Icon="@Icons.Material.Filled.Tune" OnClick="@(() => NotYet("Configuration", "M6"))">Configuration</MudMenuItem>
+            <MudMenuItem Icon="@Icons.Material.Filled.Tune" OnClick="ConfigureAsync" id="project-configuration">Configuration</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.Description" OnClick="FilesAsync">Files</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.ContentCopy" OnClick="DuplicateAsync" id="duplicate-menu">Duplicate</MudMenuItem>
             <MudMenuItem Icon="@Icons.Material.Filled.BookmarkAdd" OnClick="@(() => NotYet("Save as template", "M8"))">Save as template</MudMenuItem>

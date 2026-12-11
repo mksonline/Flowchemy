@@ -36,6 +36,12 @@ public sealed partial class ProjectDialog
 
     private string? Category { get; set; }
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = default!;
+
+    // The categories in use, loaded once when the dialog opens; none when they can't be loaded.
+    private IReadOnlyList<string> Categories { get; set; } = [];
+
     /// <summary>Opens the dialog and waits for the user.</summary>
     /// <param name="dialogs">The dialog service.</param>
     /// <param name="title">The dialog title, such as "New project".</param>
@@ -76,12 +82,28 @@ public sealed partial class ProjectDialog
     }
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Name = InitialName;
         Description = InitialDescription;
         Category = InitialCategory;
+        if (Services.GetService(typeof(IFlowchemyApi)) is IFlowchemyApi api)
+        {
+            try
+            {
+                Categories = await api.GetProjectCategoriesAsync(CancellationToken.None);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or ApiException or TaskCanceledException)
+            {
+                Categories = []; // suggestions are a help, not a need
+            }
+        }
     }
+
+    private Task<IEnumerable<string>> SuggestAsync(string? text, CancellationToken cancellationToken) => Task.FromResult(
+        string.IsNullOrWhiteSpace(text)
+            ? Categories.AsEnumerable()
+            : Categories.Where(category => category.Contains(text.Trim(), StringComparison.OrdinalIgnoreCase)));
 
     private static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 

@@ -9,15 +9,16 @@ internal static class StepKey
     /// <summary>Hashes the workspace, the widget's type, version, properties and input settings, and its input values.</summary>
     /// <param name="workspaceId">The workspace, so one workspace never reads another's steps.</param>
     /// <param name="widget">The widget about to run.</param>
+    /// <param name="properties">The widget's properties with variables and expressions filled in, never key values.</param>
     /// <param name="inputs">The values it receives, in link order, with the link each came through.</param>
     /// <returns>The key, as lowercase hexadecimal.</returns>
-    public static string Compute(string workspaceId, AnalyzedWidget widget, IEnumerable<(ResolvedLink Link, object Value)> inputs)
+    public static string Compute(string workspaceId, AnalyzedWidget widget, System.Text.Json.Nodes.JsonObject? properties, IEnumerable<(ResolvedLink Link, object Value)> inputs)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Append(hash, workspaceId);
         Append(hash, widget.Descriptor.TypeId);
         Append(hash, widget.Descriptor.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Append(hash, widget.Node.Properties?.ToJsonString() ?? "{}");
+        Append(hash, properties?.ToJsonString() ?? "{}");
         foreach (var (port, settings) in widget.Node.Inputs?.OrderBy(pair => pair.Key, StringComparer.Ordinal) ?? Enumerable.Empty<KeyValuePair<string, Core.Model.InputSettings>>())
         {
             Append(hash, port);

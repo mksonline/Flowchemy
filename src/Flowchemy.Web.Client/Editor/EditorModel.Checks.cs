@@ -16,6 +16,9 @@ public sealed partial class EditorModel
     /// </summary>
     public WorkspaceNames Names { get; set; } = WorkspaceNames.Empty;
 
+    /// <summary>Gets or sets the project's default assistant, which a new widget with an assistant field starts with (R1.24).</summary>
+    public string? DefaultAssistant { get; set; }
+
     /// <summary>Lists a widget's problems, as its badge's tooltip shows them.</summary>
     /// <param name="node">The widget.</param>
     /// <returns>Plain-language problems, each with what to do; empty when there are none.</returns>

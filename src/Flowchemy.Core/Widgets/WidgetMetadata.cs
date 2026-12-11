@@ -128,6 +128,14 @@ internal sealed class WidgetMetadata
 
         EnsureUnique(widgetType, inputs.Concat(outputs).Select(port => port.Id), "ports");
         EnsureUnique(widgetType, properties.Select(property => property.Id), "properties");
+        foreach (var property in properties.Where(property => property.Attribute.TargetHostProperty is not null))
+        {
+            var target = property.Attribute.TargetHostProperty!;
+            if (!properties.Any(other => other.Property.Name == target && other.Kind == PropertyKind.String && other != property))
+            {
+                throw Invalid(widgetType, $"property {property.Property.Name} names the TargetHostProperty {target}, which isn't another string property of the widget");
+            }
+        }
 
         // Checked last, so a broken port or property is reported before a missing constructor.
         var constructor = widgetType.GetConstructor(Type.EmptyTypes)

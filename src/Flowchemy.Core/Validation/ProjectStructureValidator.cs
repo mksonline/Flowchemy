@@ -14,7 +14,9 @@ internal static class ProjectStructureValidator
     private const int MaxNameLength = 100;
 
     private static readonly string[] ProjectFields =
-        ["$schema", "format", "formatVersion", "name", "description", "category", "exportedAt", "exportedBy", "workflows"];
+        ["$schema", "format", "formatVersion", "name", "description", "category", "configuration", "exportedAt", "exportedBy", "workflows"];
+
+    private static readonly string[] ConfigurationFields = ["defaultAssistant", "widgetTimeoutSeconds", "credentials", "assistants", "stores"];
 
     private static readonly string[] WorkflowFields = ["id", "name", "widgets", "links", "viewport"];
     private static readonly string[] WidgetFields = ["id", "type", "version", "label", "position", "properties", "inputs"];
@@ -57,6 +59,7 @@ internal static class ProjectStructureValidator
         OptionalString(project, "$schema", string.Empty, issues);
         OptionalString(project, "description", string.Empty, issues);
         OptionalString(project, "category", string.Empty, issues, ProjectDocument.MaxCategoryLength);
+        ValidateConfiguration(project, issues);
         OptionalString(project, "exportedAt", string.Empty, issues);
         OptionalString(project, "exportedBy", string.Empty, issues);
 
@@ -91,6 +94,54 @@ internal static class ProjectStructureValidator
     /// <param name="issues">Receives the issues found.</param>
     public static void ValidateWorkflowDocument(JsonNode? root, List<ValidationIssue> issues) =>
         ValidateWorkflow(root, string.Empty, new HashSet<string>(StringComparer.Ordinal), issues);
+
+    private static void ValidateConfiguration(JsonObject project, List<ValidationIssue> issues)
+    {
+        if (OptionalObject(project, "configuration", string.Empty, issues) is not { } configuration)
+        {
+            return;
+        }
+
+        const string path = "configuration";
+        ReportUnknownFields(configuration, ConfigurationFields, path, issues);
+        OptionalString(configuration, "defaultAssistant", path, issues, ProjectConfiguration.MaxNameLength);
+        if (configuration["widgetTimeoutSeconds"] is { } timeout)
+        {
+            var fieldPath = Join(path, "widgetTimeoutSeconds");
+            if (timeout.GetValueKind() != JsonValueKind.Number || !timeout.AsValue().TryGetValue<int>(out var seconds))
+            {
+                issues.Add(WrongType(fieldPath, "a whole number"));
+            }
+            else if (seconds is < 1 or > ProjectConfiguration.MaxWidgetTimeoutSeconds)
+            {
+                issues.Add(Error(
+                    IssueCodes.InvalidFieldValue,
+                    fieldPath,
+                    $"\"widgetTimeoutSeconds\" must be from 1 to {ProjectConfiguration.MaxWidgetTimeoutSeconds}.",
+                    "Choose a time in that range, or leave it out to use the server's limit."));
+            }
+        }
+
+        foreach (var list in new[] { "credentials", "assistants", "stores" })
+        {
+            if (configuration[list] is not { } node)
+            {
+                continue;
+            }
+
+            var listPath = Join(path, list);
+            if (node is not JsonArray names
+                || names.Count > ProjectConfiguration.MaxNames
+                || names.Any(name => name?.GetValueKind() != JsonValueKind.String || name.GetValue<string>().Length is 0 or > ProjectConfiguration.MaxNameLength))
+            {
+                issues.Add(Error(
+                    IssueCodes.InvalidFieldValue,
+                    listPath,
+                    $"\"{list}\" must be a list of at most {ProjectConfiguration.MaxNames} names of 1 to {ProjectConfiguration.MaxNameLength} characters.",
+                    "List the names the project may use, or leave the field out to allow all of them."));
+            }
+        }
+    }
 
     private static bool IsFlowchemyProject(JsonObject project) =>
         project["format"] is JsonValue format

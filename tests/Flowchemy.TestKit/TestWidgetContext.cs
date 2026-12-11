@@ -113,4 +113,10 @@ public sealed class TestWidgetContext(IServiceProvider services, ILogger logger,
 
     /// <inheritdoc />
     public void Publish<T>(T value, string? title = null) => _published.Add(new PublishedResult(value, title));
+
+    /// <summary>The runtime variables the widget set, by name, as a run would hold them.</summary>
+    public Dictionary<string, string> Variables { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <inheritdoc />
+    public void SetVariable(string name, string value) => Variables[name] = value;
 }

@@ -32,6 +32,28 @@ public sealed partial class ApiKeys
 
     private static string DescriptionText(ApiKeyDto key) => key.Description ?? "No description";
 
+    // Where the key may go and how often (R1.51), or null when it may go anywhere without limit.
+    private static string? Bounds(ApiKeyDto key)
+    {
+        List<string> parts = [];
+        if (!string.IsNullOrWhiteSpace(key.Hosts))
+        {
+            parts.Add("Only to " + string.Join(", ", key.Hosts.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+        }
+
+        if (key.RequestsPerMinute is { } minute)
+        {
+            parts.Add($"{minute} a minute");
+        }
+
+        if (key.RequestsPerMonth is { } month)
+        {
+            parts.Add($"{key.UsesThisMonth} of {month} this month");
+        }
+
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
     private async Task AddAsync()
     {
         if (await ApiKeyDialog.ShowAsync(Dialogs, "New API key", "Create") is not null)

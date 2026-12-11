@@ -12,8 +12,9 @@ internal sealed class EngineHarness
 {
     public const string WorkspaceId = "workspace-1";
 
-    public EngineHarness(EngineOptions? options = null, IWidgetCatalog? catalog = null, IServiceProvider? services = null)
+    public EngineHarness(EngineOptions? options = null, IWidgetCatalog? catalog = null, IServiceProvider? services = null, FakeTimeProvider? time = null)
     {
+        Time = time ?? new FakeTimeProvider();
         options ??= new EngineOptions();
         Cache = new StepCache(Time, options);
         Runner = new WorkflowRunner(
@@ -25,7 +26,7 @@ internal sealed class EngineHarness
             Cache);
     }
 
-    public FakeTimeProvider Time { get; } = new();
+    public FakeTimeProvider Time { get; }
 
     public TestLogger Logger { get; } = new();
 

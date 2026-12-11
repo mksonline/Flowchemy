@@ -41,6 +41,9 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
     /// <summary>The API keys of the current workspace (R1.39); their values are encrypted.</summary>
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
 
+    /// <summary>The workspace's assistants.</summary>
+    public DbSet<Assistant> Assistants => Set<Assistant>();
+
     /// <summary>The document stores of the current workspace (R1.40); their tokens are encrypted.</summary>
     public DbSet<DocumentStore> DocumentStores => Set<DocumentStore>();
 
@@ -102,6 +105,7 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
             project.Property(row => row.Name).HasMaxLength(Project.MaxNameLength);
             project.Property(row => row.Description).HasMaxLength(Project.MaxDescriptionLength);
             project.Property(row => row.Category).HasMaxLength(Project.MaxCategoryLength);
+            project.Property(row => row.Configuration).HasMaxLength(Project.MaxConfigurationLength);
             project.HasIndex(row => new { row.WorkspaceId, row.UpdatedAt });
             project.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
             project.HasMany(row => row.Workflows).WithOne().HasForeignKey(workflow => workflow.ProjectId).OnDelete(DeleteBehavior.Cascade);
@@ -139,8 +143,24 @@ public sealed class FlowchemyDbContext : IdentityDbContext<FlowchemyUser>
             key.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
             key.Property(row => row.Name).HasMaxLength(ApiKey.MaxNameLength).UseCollation("NOCASE");
             key.Property(row => row.Description).HasMaxLength(ApiKey.MaxDescriptionLength);
+            key.Property(row => row.Hosts).HasMaxLength(ApiKey.MaxHostsLength);
+            key.Property(row => row.Month).HasMaxLength(7);
             key.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
             key.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Assistant>(assistant =>
+        {
+            assistant.HasQueryFilter(row => row.WorkspaceId == CurrentWorkspaceId);
+            assistant.Property(row => row.Name).HasMaxLength(Assistant.MaxNameLength).UseCollation("NOCASE");
+            assistant.Property(row => row.Description).HasMaxLength(Assistant.MaxDescriptionLength);
+            assistant.Property(row => row.CredentialName).HasMaxLength(Credential.MaxNameLength);
+            assistant.Property(row => row.Model).HasMaxLength(Assistant.MaxModelLength);
+            assistant.Property(row => row.Role).HasMaxLength(64);
+            assistant.Property(row => row.RoleDials).HasMaxLength(Assistant.MaxRoleDialsLength);
+            assistant.Property(row => row.SystemPrompt).HasMaxLength(Assistant.MaxSystemPromptLength);
+            assistant.HasIndex(row => new { row.WorkspaceId, row.Name }).IsUnique();
+            assistant.HasOne<Workspace>().WithMany().HasForeignKey(row => row.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<DocumentStore>(store =>

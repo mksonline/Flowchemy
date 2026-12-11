@@ -68,57 +68,72 @@ public sealed class TextInputWidgetTests
 
 ## 4. Properties
 - `[Property("Label")]` on a public get/set property. Its initial value is the default.
-- Options: `Required`, `Description`, `Placeholder`, `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
-- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `FileRef` → file picker · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own.
+- Options: `Required`, `Description`, `Placeholder`, `TargetHostProperty` (with `SendsToServer`: the property that holds the URL the value goes to, so a bound API key is filled in only for that host), `Group = PropertyGroup.Advanced` (shown under "Additional parameters" in Expert view and as an Auto chip in Designer view), `Min`/`Max` for numbers, `Editor` to override the inferred editor, and `SendsToServer` for a text property whose value the widget sends to a server (only such a property may hold `$api:` references, and only its picker offers API keys).
+- Editor by type: `string` → text · numbers → number · `bool` → toggle · `enum` → select · `CredentialRef` → credential picker · `AssistantRef` → assistant picker · `FileRef` → file picker · `Dictionary<string, string>` → key/value table. Override with, for example, `Editor = Editors.MultilineText`. On a `string` property, `Editors.Expression` makes an Expression field for math and conditions (DEC-046) and `Editors.Store` a document store field holding `$store:Name`, with the path in a property of its own.
 - **No secrets in properties.** Use a `CredentialRef`; the server resolves the secret at run time.
 - The property id is the property name in camelCase; it's the key in the workflow JSON.
 
 ## 5. Doing the work
-The built-in LLM Chat (`src/Flowchemy.Widgets/Models/LlmChatWidget.cs`); XML docs are omitted here for brevity, real widgets need them.
+The built-in HTTP Request (`src/Flowchemy.Widgets/Tools/HttpRequestWidget.cs`), abridged; XML docs are omitted here for brevity, real widgets need them.
 ```csharp
-[Widget("flowchemy.llm-chat", "LLM Chat", "Models", Icon = "SmartToy",
-    Description = "Sends a prompt to a chat model and returns the reply.")]
-public sealed class LlmChatWidget : WidgetBase
+[Widget("flowchemy.http-request", "HTTP Request", "Tools", Icon = "Http",
+    Description = "Calls a web address, optionally with an API key, and returns the response as text.")]
+public sealed class HttpRequestWidget : WidgetBase
 {
-    [Input("Prompt")]
-    public Input<string> Prompt { get; } = new();
+    [Input("Body", Required = false)]
+    public Input<string> BodyInput { get; } = new();
 
     [Output("Response")]
     public Output<string> Response { get; } = new();
 
-    [Property("Connection", Required = true)]
-    public CredentialRef Credential { get; set; }
+    [Property("URL", Required = true, Placeholder = "e.g. https://api.openai.com/v1/models")]
+    public string Url { get; set; } = string.Empty;
 
-    [Property("Model", Required = true, Placeholder = "e.g. llama3.2")]
-    public string Model { get; set; } = string.Empty;
+    [Property("Method")]
+    public HttpMethodChoice Method { get; set; } = HttpMethodChoice.Get;
 
-    [Property("System prompt", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
-    public string? SystemPrompt { get; set; }
+    // $api: keys may go here, and only to the host of Url that the key is bound to (R1.51).
+    [Property("Authorization", SendsToServer = true, TargetHostProperty = nameof(Url), Placeholder = "e.g. Bearer $api:OpenAIKey")]
+    public string? Authorization { get; set; }
 
-    [Property("Temperature", Min = 0, Max = 2, Group = PropertyGroup.Advanced)]
-    public double Temperature { get; set; } = 0.7;
+    [Property("Headers", Group = PropertyGroup.Advanced)]
+    public Dictionary<string, string> Headers { get; set; } = [];
 
-    [Property("Max output tokens", Min = 1, Group = PropertyGroup.Advanced)]
-    public int? MaxOutputTokens { get; set; }
+    [Property("Body", Editor = Editors.MultilineText, Group = PropertyGroup.Advanced)]
+    public string? Body { get; set; }
 
     protected override async Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken)
     {
-        var chat = await context.Services.GetRequiredService<IChatClientProvider>().GetAsync(Credential, cancellationToken);
-
-        List<ChatMessage> messages = [];
-        if (!string.IsNullOrWhiteSpace(SystemPrompt))
+        if (!Uri.TryCreate(Url.Trim(), UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))
         {
-            messages.Add(new ChatMessage(ChatRole.System, SystemPrompt));
+            throw new WidgetException("The URL isn't a web address.", "Write an address that starts with https://.");
         }
 
-        messages.Add(new ChatMessage(ChatRole.User, context.Get(Prompt)));
-        var options = new ChatOptions { ModelId = Model, Temperature = (float)Temperature, MaxOutputTokens = MaxOutputTokens };
-        var reply = await chat.GetResponseAsync(messages, options, cancellationToken);
-        context.Set(Response, reply.Text);
+        var headers = new Dictionary<string, string>(Headers, StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(Authorization))
+        {
+            headers["Authorization"] = Authorization.Trim();
+        }
+
+        var request = new WidgetHttpRequest
+        {
+            Method = Method.ToString().ToUpperInvariant(),
+            Url = url,
+            Headers = headers,
+            Body = Method is HttpMethodChoice.Get or HttpMethodChoice.Delete ? null : context.Get(BodyInput) ?? Body,
+        };
+        var response = await context.Services.GetRequiredService<IWidgetHttp>().SendAsync(request, cancellationToken);
+        if (!response.IsSuccess)
+        {
+            throw new WidgetException($"{url.Host} answered {response.StatusCode}.", "Check the URL, the method and the body.");
+        }
+
+        context.Set(Response, response.Body);
     }
 }
 ```
-- Services come from `context.Services`: `IChatClientProvider`, `IFileStore` and `DocumentParserRegistry`. Don't create `HttpClient`s or touch the file system. The chat client provider owns its clients, so don't dispose them.
+- The engine has already filled `$var:` and `$api:` references into the properties and evaluated Expression properties before `ExecuteCoreAsync` runs; the widget sees plain values.
+- Services come from `context.Services`: `IChatClientProvider`, `IAssistantProvider`, `IWidgetHttp` (HTTP through the outbound guard), `IFileStore` and `DocumentParserRegistry`. Don't create `HttpClient`s or touch the file system. `context.SetVariable(name, value)` sets a runtime variable for the widgets after this one. The chat client provider owns its clients, so don't dispose them.
 - Pass `cancellationToken` to every async call.
 - Expected failures throw `WidgetException` with a message and a recommendation, as the Document Loader does: `throw new WidgetException($"The file \"{File.Name}\" isn't in this project anymore.", "Upload it again, then pick it in the Document Loader.");`
 - Unexpected exceptions are caught by `WidgetBase`. The user sees "LLM Chat failed unexpectedly (reference: …)"; the details stay in the server log.
@@ -168,7 +183,10 @@ The UI registry names are finalized in Iteration 1 · M4.
 | `flowchemy.text-input` | Text Input | Inputs | none | `text`: text | It 1 |
 | `flowchemy.document-loader` | Document Loader | Loaders | none | `documents`: documents | It 1 |
 | `flowchemy.prompt-template` | Prompt Template | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
+| `flowchemy.brief` | Brief | Prompts | `input`: text, multiple, optional | `prompt`: text | It 1 |
 | `flowchemy.llm-chat` | LLM Chat | Models | `prompt`: text | `response`: text | It 1 |
+| `flowchemy.set-variable` | Set Variable | Logic | `input`: text, optional | `output`: text | It 1 |
+| `flowchemy.http-request` | HTTP Request | Tools | `body`: text, optional | `response`: text | It 1 |
 | `flowchemy.text-output` | Text Output | Outputs | `text`: text | none (publishes a result) | It 1 |
 
 - **Document Loader** reads one uploaded file into one document, with the `IDocumentParser` registered for its extension (`.md` and `.txt` today). A missing file or an unsupported type fails with a recommendation.
@@ -177,4 +195,7 @@ The UI registry names are finalized in Iteration 1 · M4.
   - `{name}` comes from `variables`. A placeholder without a value stays as written, and FCH3006 warns about it.
   - `{{` and `}}` give literal braces. Any other brace is plain text, so JSON in a prompt needs no escaping.
   - The run fails if the template uses `{input}` but nothing is linked, unless a variable named `input` provides it.
-- **LLM Chat** keeps `systemPrompt`, `temperature` (0–2, default 0.7) and `maxOutputTokens` under "Additional parameters".
+- **Brief** (R1.52) succeeds Prompt Template, which keeps working: the same placeholders, plus `versions`, the earlier texts (at most 10). The editor adds a version at Save when the text changed, and the Versions field restores one.
+- **LLM Chat** takes an `assistant` (R1.36) or a `credential` (shown as Connection) and a `model`, not both. `role` and `roleDials` override the assistant's role (R1.52); the role's instructions come first in the system prompt, then the assistant's and the widget's `systemPrompt`. `temperature` (0–2) and `maxOutputTokens` sit under "Additional parameters"; empty means the assistant's or the provider's default.
+- **Set Variable** (Logic) evaluates its `value` Expression and sets the runtime variable `name`; widgets after it read `$var:name`. It passes its input on, or the value when nothing is linked.
+- **HTTP Request** (Tools) calls a URL through `IWidgetHttp`. `authorization` may hold `$api:Name`, filled in only for a host the key is bound to (R1.51); a 401 or 403 recommends checking the key.

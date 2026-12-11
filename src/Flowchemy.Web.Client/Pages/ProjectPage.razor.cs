@@ -93,7 +93,7 @@ public sealed partial class ProjectPage : IDisposable
         var widgets = Editor.GetWidgetsAsync(PageToken);
         var workflow = Editor.GetWorkflowAsync(Id, WorkflowDocument.MainId, PageToken);
         Project = await project;
-        var model = new EditorModel(await widgets);
+        var model = new EditorModel(await widgets) { DefaultAssistant = Project.Configuration?.DefaultAssistant };
         var loaded = await workflow;
         model.Load(loaded.Document);
         _version = loaded.Version;
@@ -137,10 +137,12 @@ public sealed partial class ProjectPage : IDisposable
             var variables = AllNamesAsync(async page => (await Api.GetVariablesAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             var keys = AllNamesAsync(async page => (await Api.GetApiKeysAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             var stores = AllNamesAsync(async page => (await Api.GetDocumentStoresAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
+            var assistants = AllNamesAsync(async page => (await Api.GetAssistantsAsync(null, page, PickerPageSize, PageToken)).Items.Select(item => item.Name), PageToken);
             session.SetResources(
                 [.. (await credentials).Select(credential => credential.Name)],
                 await files,
                 WorkspaceNames.Of(await variables, await keys, await stores));
+            session.SetAssistants(await assistants);
             await InvokeAsync(StateHasChanged);
         }
         catch (ApiException)
@@ -171,6 +173,22 @@ public sealed partial class ProjectPage : IDisposable
 
     private void OnEdited() => _ = InvokeAsync(StateHasChanged);
 
+    // The project's Configuration (R1.24): its limits and allowed resources, checked before every run.
+    private async Task ConfigureAsync()
+    {
+        if (Project is null || Session is null)
+        {
+            return;
+        }
+
+        if (await ProjectConfigurationDialog.ShowAsync(Dialogs, Project, Session.Credentials, Session.Assistants, [.. Session.Names.Stores]) is { } saved)
+        {
+            Project = saved;
+            Session.Model.DefaultAssistant = saved.Configuration?.DefaultAssistant;
+            Snackbar.Add("Configuration saved.", Severity.Success);
+        }
+    }
+
     private void NotYet(string feature, string milestone) =>
         Snackbar.Add($"{feature} arrives in milestone {milestone} of this iteration.", Severity.Info);
 
@@ -183,6 +201,7 @@ public sealed partial class ProjectPage : IDisposable
             return;
         }
 
+        session.Model.RecordVersions();
         var changes = session.Model.Changes;
         var document = session.Model.ToDocument();
         _saving = true;

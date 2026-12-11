@@ -39,6 +39,16 @@ public interface IWidgetContext
     /// <returns>The named values, in the order the names were first linked; empty when the context has no names.</returns>
     IReadOnlyList<KeyValuePair<string, T>> GetNamed<T>(Input<T> port) => [];
 
+    /// <summary>
+    /// Sets a runtime variable for the rest of the run (R1.38): widgets that run later read it as <c>$var:Name</c>, and it
+    /// hides a static variable of the same name until the run ends. Contexts outside the engine don't support it.
+    /// </summary>
+    /// <param name="name">The variable's name (<see cref="References.ReferenceNames"/>).</param>
+    /// <param name="value">The value, as text.</param>
+    /// <exception cref="NotSupportedException">This context doesn't keep runtime variables.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> isn't a valid variable name.</exception>
+    void SetVariable(string name, string value) => throw new NotSupportedException("This context doesn't keep runtime variables.");
+
     /// <summary>Sets the value of an output for the widgets downstream.</summary>
     /// <typeparam name="T">The port's value type.</typeparam>
     /// <param name="port">The output port.</param>

@@ -101,6 +101,43 @@ public sealed class ProjectSerializerTests
     }
 
     [Fact]
+    public void Write_ProjectWithConfiguration_ReadsItBackUnchanged()
+    {
+        var project = new ProjectDocument
+        {
+            Name = "Configured",
+            Configuration = new ProjectConfiguration
+            {
+                DefaultAssistant = "Writer",
+                WidgetTimeoutSeconds = 30,
+                Credentials = ["Local"],
+                Assistants = ["Writer", "Critic"],
+                Stores = [],
+            },
+            Workflows = [new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }],
+        };
+
+        var json = ProjectSerializer.Write(project);
+        var result = ProjectSerializer.Read(json);
+
+        Assert.True(result.Succeeded, Describe(result));
+        Assert.Contains("\"widgetTimeoutSeconds\": 30", json, StringComparison.Ordinal);
+        Assert.Equal(json, ProjectSerializer.Write(result.Project!));
+        var configuration = result.Project!.Configuration!;
+        Assert.Equal(("Writer", 30), (configuration.DefaultAssistant, configuration.WidgetTimeoutSeconds));
+        Assert.Equal(["Writer", "Critic"], configuration.Assistants);
+        Assert.Empty(configuration.Stores!);
+    }
+
+    [Fact]
+    public void Write_ProjectWithoutConfiguration_LeavesTheFieldOut()
+    {
+        var project = new ProjectDocument { Name = "Plain", Workflows = [new WorkflowDocument { Id = WorkflowDocument.MainId, Name = "Main" }] };
+
+        Assert.DoesNotContain("configuration", ProjectSerializer.Write(project), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Write_TextWithQuotesAndAccents_KeepsItReadable()
     {
         var project = new ProjectDocument

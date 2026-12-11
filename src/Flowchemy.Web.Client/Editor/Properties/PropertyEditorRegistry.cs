@@ -20,6 +20,10 @@ public sealed class PropertyEditorRegistry
         [Editors.KeyValue] = typeof(KeyValuePropertyEditor),
         [Editors.Expression] = typeof(ExpressionPropertyEditor),
         [Editors.Store] = typeof(StorePropertyEditor),
+        [Editors.Assistant] = typeof(AssistantPropertyEditor),
+        [Editors.Role] = typeof(RolePropertyEditor),
+        [Editors.RoleDials] = typeof(RoleDialsPropertyEditor),
+        [Editors.Versions] = typeof(VersionsPropertyEditor),
     };
 
     /// <summary>Registers or replaces the editor for a key.</summary>

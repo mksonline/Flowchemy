@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Flowchemy.Core.Data;
 using Flowchemy.Core.Descriptors;
 using Flowchemy.Core.Model;
+using Flowchemy.Core.Widgets;
 
 namespace Flowchemy.Web.Client.Editor;
 
@@ -156,7 +157,15 @@ public sealed partial class EditorModel
             throw new InvalidOperationException($"A workflow holds at most {MaxWidgets} widgets.");
         }
 
-        var node = new EditorNode(NewId(typeId), typeId, descriptor.Version, descriptor, new Position(Snap(x), Snap(y)), null, null);
+        // A new widget with an assistant field starts with the project's default assistant (R1.24).
+        JsonObject? properties = null;
+        if (DefaultAssistant is { Length: > 0 } assistant
+            && descriptor.Properties.FirstOrDefault(property => property.Editor == Editors.Assistant) is { } field)
+        {
+            properties = new JsonObject { [field.Id] = assistant };
+        }
+
+        var node = new EditorNode(NewId(typeId), typeId, descriptor.Version, descriptor, new Position(Snap(x), Snap(y)), properties, null);
         _nodes.Add(node);
         Touch(node);
         return node;

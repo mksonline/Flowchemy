@@ -107,6 +107,46 @@ public sealed class FlowchemyApi(HttpClient http, AntiforgeryStateProvider antif
         SendAsync<UsageDto>(HttpMethod.Get, $"api-keys/{id}/usage", null, cancellationToken);
 
     /// <inheritdoc />
+    public Task<AssistantPageDto> GetAssistantsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var path = string.Create(CultureInfo.InvariantCulture, $"assistants?page={page}&pageSize={pageSize}");
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            path += "&search=" + Uri.EscapeDataString(search);
+        }
+
+        return SendAsync<AssistantPageDto>(HttpMethod.Get, path, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<AssistantDto> CreateAssistantAsync(AssistantInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<AssistantDto>(HttpMethod.Post, "assistants", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AssistantDto> UpdateAssistantAsync(Guid id, AssistantInputDto input, CancellationToken cancellationToken) =>
+        SendAsync<AssistantDto>(HttpMethod.Put, $"assistants/{id}", JsonContent.Create(input, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
+    public Task DeleteAssistantAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Delete, $"assistants/{id}", cancellationToken);
+
+    /// <inheritdoc />
+    public Task<UsageDto> GetAssistantUsageAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<UsageDto>(HttpMethod.Get, $"assistants/{id}/usage", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<AssistantTestDto> TestAssistantAsync(Guid id, CancellationToken cancellationToken) =>
+        SendAsync<AssistantTestDto>(HttpMethod.Post, $"assistants/{id}/test", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<string>> GetProjectCategoriesAsync(CancellationToken cancellationToken) =>
+        SendAsync<IReadOnlyList<string>>(HttpMethod.Get, "projects/categories", null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ProjectDto> ConfigureProjectAsync(Guid id, Flowchemy.Core.Model.ProjectConfiguration configuration, CancellationToken cancellationToken) =>
+        SendAsync<ProjectDto>(HttpMethod.Put, $"projects/{id}/configuration", JsonContent.Create(configuration, options: JsonSerializerOptions.Web), cancellationToken);
+
+    /// <inheritdoc />
     public Task<DocumentStoreSetupDto> GetDocumentStoreSetupAsync(CancellationToken cancellationToken) =>
         SendAsync<DocumentStoreSetupDto>(HttpMethod.Get, "document-stores/setup", null, cancellationToken);
 

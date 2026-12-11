@@ -18,6 +18,7 @@ internal static class PropertyValues
         PropertyKind.Number => JsonValue.Create((double)value),
         PropertyKind.Enum => JsonValue.Create(WidgetMetadata.ToId(value.ToString()!)),
         PropertyKind.Credential => CredentialToJson((CredentialRef)value),
+        PropertyKind.Assistant => ((AssistantRef)value).IsEmpty ? null : JsonValue.Create(((AssistantRef)value).Name),
         PropertyKind.File => FileToJson((FileRef)value),
         _ => new JsonObject(((IEnumerable<KeyValuePair<string, string>>)value)
             .Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)JsonValue.Create(pair.Value)))),
@@ -50,6 +51,9 @@ internal static class PropertyValues
             case PropertyKind.Credential when TryGetString(node, out var credential):
                 value = new CredentialRef(credential);
                 return true;
+            case PropertyKind.Assistant when TryGetString(node, out var assistant):
+                value = new AssistantRef(assistant);
+                return true;
             case PropertyKind.File when node is JsonObject file && TryGetString(file["id"], out var id) && TryGetString(file["name"], out var fileName):
                 value = new FileRef(id, fileName);
                 return true;
@@ -72,6 +76,7 @@ internal static class PropertyValues
         PropertyKind.Number => "a number",
         PropertyKind.Enum => "one of: " + string.Join(", ", EnumNames(property.ValueType)),
         PropertyKind.Credential => "a credential name",
+        PropertyKind.Assistant => "an assistant name",
         PropertyKind.File => "a file reference such as { \"id\": \"…\", \"name\": \"sample.md\" }",
         _ => "an object of text values",
     };

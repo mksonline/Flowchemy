@@ -10,4 +10,18 @@ namespace Flowchemy.Web.Client.Api;
 /// <param name="CreatedAt">When it was created (UTC).</param>
 /// <param name="UpdatedAt">When its description or value last changed (UTC).</param>
 /// <param name="ValueSetAt">When its value was last set (UTC).</param>
-public sealed record ApiKeyDto(Guid Id, string Name, string? Description, DateTime CreatedAt, DateTime UpdatedAt, DateTime ValueSetAt);
+/// <param name="Hosts">The hosts the key may go to, one per line (R1.51); none lets it go anywhere.</param>
+/// <param name="RequestsPerMinute">The most uses a minute, or no limit.</param>
+/// <param name="RequestsPerMonth">The most uses a calendar month (UTC), or no limit.</param>
+/// <param name="UsesThisMonth">The uses counted this month.</param>
+public sealed record ApiKeyDto(
+    Guid Id,
+    string Name,
+    string? Description,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    DateTime ValueSetAt,
+    string? Hosts = null,
+    int? RequestsPerMinute = null,
+    int? RequestsPerMonth = null,
+    int UsesThisMonth = 0);

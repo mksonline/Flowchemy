@@ -54,6 +54,7 @@ Comments are explanatory: exports contain none, imports accept them. Exports wri
 | | `name` | yes | 1–100 characters |
 | | `description` | no | |
 | | `category` | no | up to 50 characters; groups projects on the Projects page (Q16) |
+| | `configuration` | no | the project's Configuration (R1.24, DEC-058): `defaultAssistant` (up to 100 characters), `widgetTimeoutSeconds` (1–3600; a run uses the lower of it and the server's limit), and `credentials`, `assistants`, `stores` (at most 200 names each of up to 100 characters; absent = all the workspace's). Absent when nothing is set |
 | | `exportedAt`, `exportedBy` | no | informational |
 | | `workflows` | yes | at least one |
 | Workflow | `id` | yes | unique in the project; same rules as widget ids |
@@ -79,6 +80,9 @@ Rules:
 - An input that takes several links receives their values in the order of the `links` array (DEC-045); the editor writes links in the order the card shows them. `inputs`, `names` and a link's `name` are optional additions under `formatVersion` 1 (Q22): older files simply lack them.
 - Property values are plain JSON: string, number, boolean, object or array.
 - Variables are referenced by **name** inside text: `$var:Name` (owner decision Q18, DEC-041). The name runs to the first character that isn't an ASCII letter, digit or `_`, so `"Hello $var:Audience!"` refers to `Audience`. `$var:` is reserved in any case: it always starts a reference, there is no escape, and `$var:` without a valid name after it is an error. API keys are referenced the same way, `$api:Name` (Q19, DEC-042), with the same name rule and the same reservation, and only in properties that a widget marks as sending the value to a server. Document stores are referenced as `$store:Name` (Q20, DEC-043) in a widget's store field, with the path of a file inside the store in a field of its own. The engine fills references in from M6; the file stores them as written, never a key's value or a store's server path, so `formatVersion` stays 1.
+- API keys are referenced as `$api:Name`, only in properties that send their value to a server (FCH3008 elsewhere). The engine fills keys in on the server after validation, only for a host the key is bound to and within its limits (FCH5006); an export keeps `$api:Name`.
+- Expression properties (R1.49) hold Flowchemy's expression language: numbers, text, `true`/`false`, `+ - * / %`, comparisons, `and`/`or`/`not`, `$var:Name`, `steps.<label>.<port>` and the allow-listed functions `abs`, `avg`, `ceiling`, `coalesce`, `concat`, `contains`, `count`, `floor`, `format`, `if`, `len`, `lower`, `max`, `min`, `now`, `pow`, `round`, `sqrt`, `sum`, `today`, `trim` and `upper`. A run evaluates them in a sandbox with limits on length, depth, steps and time.
+- Assistants are referenced by **name** (`"assistant": "Reviewer"`), like credentials.
 - Credentials are referenced by **name** (`"credential": "Local Ollama"`); files by `{ "id": "…", "name": "sample.md" }`. Exports never contain secret values or run history.
 - Unknown fields are ignored with warning FCH2006, for forward compatibility. Unknown widget properties are FCH3002.
 
@@ -119,6 +123,8 @@ Unknown widget type "flowchemy.promt-template".
 | FCH3004 | error | Required property missing or empty | Set it in the widget or in the file. |
 | FCH3005 | info | Older widget version, migrated | None needed; export again to save the new version. |
 | FCH3006 | warning | Template placeholder without a value | Add it under Variables or remove it. |
+| FCH3007 | error | An Expression field can't be read; on a run, also an expression that fails (R1.49) | Fix the expression; the message names the position and the problem. |
+| FCH3008 | error | `$api:` in a property that doesn't send its value to a server (R1.39) | Move the key to a property such as HTTP Request's Authorization. |
 | FCH4001 | error | Unknown port | Lists the widget's ports. |
 | FCH4002 | error | Link goes from an input or to an output | Swap `from` and `to`. |
 | FCH4003 | error | Incompatible data types | Link a compatible port or add a converting widget. |
@@ -129,11 +135,16 @@ Unknown widget type "flowchemy.promt-template".
 | FCH4008 | warning | A widget ran without a source that failed, because its input is set to `continue` (runs only) | Fix the source, or set the input to `wait`. |
 | FCH5001 | warning | Credential not found in this workspace | Create a credential with that name, or pick another one in the widget. |
 | FCH5002 | warning | File not found in this workspace | Upload the file in the Document Loader. |
+| FCH5003 | warning | Assistant not found in this workspace | Create the assistant on the Assistants page, or pick another one. |
+| FCH5004 | warning | `$var:` names a variable that doesn't exist and that no Set Variable widget sets | Add the variable on the Variables page, or set it earlier in the workflow. |
+| FCH5005 | warning | `$api:` names an API key that doesn't exist in this workspace | Add the key on the API Keys page. |
+| FCH5006 | error | An API key was refused for a step: its target host isn't bound to the key, or the key reached a usage limit (runs only, R1.51) | Add the host to the key, use another key, or wait for the limit to reset. |
+| FCH5007 | warning | The project's Configuration doesn't allow a credential, assistant or store the workflow uses | Allow it in Configuration, or pick an allowed one. |
 | FCH6001 | info | A step took at least `Flowchemy:Limits:SlowStepSeconds` (runs only) | Use a smaller or local model, or send it less text. |
 | FCH6002 | warning | A step sent empty text on an output (runs only) | Check its inputs and properties. |
 | FCH6003 | info | A step's output only repeats its input, as the Echo test model does (runs only) | Pick an Ollama or OpenAI-compatible credential for real answers. |
 
-On **run**, FCH4006, FCH5001 and FCH5002 are errors. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
+On **run**, FCH4006, FCH5001–FCH5005 and FCH5007 are errors too. FCH4008 and the FCH6xxx recommendations come from the run itself and reach the Step Inspector's Issues tab as `issueRaised` events. The engine's checks (`WorkflowValidator`) report paths relative to the workflow, such as `widgets[1].properties.template`; import adds the `workflows[i].` prefix. New codes are added here in the same change that introduces them, each with a test.
 
 ## 6. Versioning and migrations
 - `formatVersion` describes the document structure. The reader supports every earlier version through a chain of `IFormatMigration`s; the writer always writes the current version.

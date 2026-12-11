@@ -84,6 +84,7 @@ internal sealed class WorkflowAnalysis
             .Concat(WidgetValidator.Validate(widget).Where(issue => !unreadable.Contains(issue.Path)))
             .Select(issue => issue.AtPath(issue.Path is null ? path : $"{path}.properties.{issue.Path}")));
 
+        _issues.AddRange(ReferenceChecks.Check(descriptor, node.Properties).Select(issue => issue.AtPath($"{path}.properties.{issue.Path}")));
         var analyzed = new AnalyzedWidget(index, node, descriptor, widget);
         _widgetsById.Add(node.Id, analyzed);
         _widgets.Add(analyzed);

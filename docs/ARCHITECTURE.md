@@ -54,7 +54,7 @@ Each project is created in the milestone that first gives it code: Iteration 1 �
 | Run | One execution of a workflow; streams run events to the browser. |
 
 ## 4. Widget SDK
-Built in Iteration 1 · M1; names recorded in DEC-007. Namespaces under `Flowchemy.Core`: `Widgets` (base class, attributes, ports, context, `CredentialRef`, `FileRef`, `Editors`, `WidgetPropertyBinder`, `WidgetValidator`), `Descriptors`, `Catalog`, `Data`, `Services`, `Model`, `Runs`, `Serialization`, `Validation`, `References` (the shared parser of the reserved signs `$var:`, `$api:` and `$store:` and their name rule, M3.5 and M3.6, DEC-042, DEC-043) and `Variables` (the type inference, M3.4, DEC-041).
+Built in Iteration 1 · M1; names recorded in DEC-007. Namespaces under `Flowchemy.Core`: `Widgets` (base class, attributes, ports, context, `CredentialRef`, `FileRef`, `Editors`, `WidgetPropertyBinder`, `WidgetValidator`), `Descriptors`, `Catalog`, `Data`, `Services`, `Model`, `Runs`, `Serialization`, `Validation`, `References` (the shared parser of the reserved signs `$var:`, `$api:` and `$store:` and their name rule, M3.5 and M3.6, DEC-042, DEC-043), `Variables` (the type inference, M3.4, DEC-041), `Roles` (the starter roles and the system-prompt assembly, M6, DEC-049) and `Expressions` (the parser and sandboxed evaluator of Expression fields, M6, DEC-046). M6 also adds `AssistantRef` to `Widgets` and `IAssistantProvider` and `IWidgetHttp` to `Services` (DEC-058).
 ```csharp
 public abstract class WidgetBase
 {
@@ -72,7 +72,8 @@ public interface IWidgetContext
     IReadOnlyList<KeyValuePair<string, T>> GetNamed<T>(Input<T> port); // named links' values, joined per name
     void Set<T>(Output<T> port, T value);
     void Publish<T>(T value, string? title = null);    // a result shown in the run's output panel
-    IServiceProvider Services { get; }                 // IChatClientProvider, IFileStore, document parsers…
+    void SetVariable(string name, string value);       // a runtime variable for later widgets (default: not supported)
+    IServiceProvider Services { get; }                 // IChatClientProvider, IAssistantProvider, IWidgetHttp, IFileStore, parsers…
     ILogger Logger { get; }
     RunInfo Run { get; }                               // run id, workspace id, widget id
 }
@@ -107,9 +108,10 @@ Built in Iteration 1 · M2 (DEC-020). `services.AddFlowchemyEngine(options)` reg
 3. **Run** with `WorkflowRunner.RunAsync(workflow, workspaceId, options, ct)`, which returns `IAsyncEnumerable<RunEvent>`. `RunOptions` says whether cached steps may be reused (`UseCache`) and, for Run this step, which widget to run (`TargetWidgetId`): then only it and the widgets it depends on run.
    - The run stops before any widget starts if it has more than `MaxWidgetsPerRun` widgets (FCH4007) or the checks find an error. On a run, FCH4006 counts as an error.
    - Each widget is a new instance with its properties bound.
+   - **References** (DEC-031, DEC-058, `RunReferences`): before it runs, the widget's own copy of its properties gets `$var:` values (static variables, then runtime values set by Set Variable earlier in the run), Expression properties evaluated by `Flowchemy.Core.Expressions` (FCH3007 when one fails), and last `$api:` values in `SendsToServer` properties, asked of `IWorkspaceReferences` with the host of the property's `TargetHostProperty`; a refused key fails the step with FCH5006. A missing variable or key, or an assistant, credential or store the project's Configuration doesn't allow, stops the run before it starts (FCH5003–FCH5007). Key values are redacted from everything the run reports, and a step that used a key is never cached.
    - Its inputs come from upstream outputs in link order, converted when the data types differ; a null output counts as no value. Several links into one input are combined as its settings say (list, concatenate, merge by name, zip; DEC-045); named links also reach the widget through `GetNamed`. An output feeding several widgets is computed once.
    - The step cache (`StepCache`, DEC-057) keys a step by its workspace, type, version, properties, input settings and input values. A step found there isn't run again; the selected widget of Run this step always runs.
-   - It runs with a timeout of `WidgetTimeoutSeconds`, measured through `TimeProvider`; an output longer than `MaxOutputCharacters` fails the step.
+   - It runs with a timeout of `WidgetTimeoutSeconds`, or the project's lower time per widget (`RunOptions.WidgetTimeoutSeconds`), measured through `TimeProvider`; an output longer than `MaxOutputCharacters` fails the step.
    - When a source fails, a widget whose input is set to **continue** runs without it (FCH4008); one that needs it otherwise is skipped, and the run fails.
 4. **Events:** the records in `Flowchemy.Core.Runs` are the contract with the browser; their JSON has a `type` discriminator.
    - `RunStarted` comes first.

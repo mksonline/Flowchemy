@@ -49,6 +49,7 @@ public static class WidgetValidator
         null => true,
         string text => string.IsNullOrWhiteSpace(text),
         CredentialRef credential => credential.IsEmpty,
+        AssistantRef assistant => assistant.IsEmpty,
         FileRef file => file.IsEmpty,
         IEnumerable<KeyValuePair<string, string>> pairs => !pairs.Any(),
         _ => false,

@@ -12,6 +12,23 @@ internal static partial class SecretRedactor
     /// <summary>What a secret is replaced with.</summary>
     public const string Mask = "[redacted]";
 
+    /// <summary>The shortest known secret replaced by value; shorter ones would mask ordinary text.</summary>
+    public const int MinKnownLength = 4;
+
+    /// <summary>Replaces the run's known secrets (the API key values it filled in), then every secret-looking part, with <see cref="Mask"/>.</summary>
+    /// <param name="text">The text to show.</param>
+    /// <param name="known">The secret values to replace wherever they appear.</param>
+    /// <returns>The text with secrets masked.</returns>
+    public static string Redact(string text, IReadOnlyCollection<string> known)
+    {
+        foreach (var secret in known.Where(secret => secret.Length >= MinKnownLength))
+        {
+            text = text.Replace(secret, Mask, StringComparison.Ordinal);
+        }
+
+        return Redact(text);
+    }
+
     /// <summary>Replaces every secret-looking part of <paramref name="text"/> with <see cref="Mask"/>.</summary>
     /// <param name="text">The text to show.</param>
     /// <returns>The text with secrets masked; the same instance when nothing matched.</returns>

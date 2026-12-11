@@ -92,6 +92,7 @@ internal static class ProjectTransferEndpoints
             Name = project.Name,
             Description = project.Description,
             Category = project.Category,
+            Configuration = ProjectConfigurations.Read(project.Configuration),
             ExportedAt = timeProvider.GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
             ExportedBy = ExportedBy,
             Workflows = workflows,
@@ -130,7 +131,7 @@ internal static class ProjectTransferEndpoints
             {
                 var prefix = $"workflows[{i}].";
                 issues.AddRange(validator.Validate(project.Workflows[i]).Select(issue => issue.AtPath(prefix + issue.Path)));
-                issues.AddRange(await WorkflowReferences.CheckAsync(project.Workflows[i], catalog, db, IssueSeverity.Warning, prefix, cancellationToken));
+                issues.AddRange(await WorkflowReferences.CheckAsync(project.Workflows[i], catalog, db, IssueSeverity.Warning, prefix, cancellationToken, project.Configuration));
             }
 
             if (await db.Projects.CountAsync(cancellationToken) >= ProjectEndpoints.MaxPerWorkspace)
@@ -153,7 +154,7 @@ internal static class ProjectTransferEndpoints
             return TypedResults.Ok(new ImportResultDto(null, issues));
         }
 
-        var created = await AddProjectAsync(db, read.Project.Name, read.Project.Description, read.Project.Category, read.Project.Workflows, timeProvider, cancellationToken);
+        var created = await AddProjectAsync(db, read.Project.Name, read.Project.Description, read.Project.Category, read.Project.Workflows, timeProvider, cancellationToken, read.Project.Configuration);
         var actor = ApiEndpoints.Actor(context);
         await audit.WriteAsync(new AuditEntry(AuditEventTypes.ProjectImported, actor.UserId, db.CurrentWorkspaceId, created.Name, actor.IpAddress), cancellationToken);
         return TypedResults.Ok(new ImportResultDto(ProjectEndpoints.ToDto(created, created.Workflows, catalog), issues));
@@ -184,7 +185,7 @@ internal static class ProjectTransferEndpoints
             .Select(row => WorkflowSerializer.Read(row.Document).Workflow)
             .OfType<WorkflowDocument>()
             .ToList();
-        var copy = await AddProjectAsync(db, name, source.Description, source.Category, workflows, timeProvider, cancellationToken);
+        var copy = await AddProjectAsync(db, name, source.Description, source.Category, workflows, timeProvider, cancellationToken, ProjectConfigurations.Read(source.Configuration));
 
         // Files get new ids and their own content, so deleting either project leaves the other's files alone.
         var newIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -230,7 +231,8 @@ internal static class ProjectTransferEndpoints
         string? category,
         IEnumerable<WorkflowDocument> workflows,
         TimeProvider timeProvider,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ProjectConfiguration? configuration = null)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var project = new Project
@@ -239,6 +241,7 @@ internal static class ProjectTransferEndpoints
             Name = name.Trim(),
             Description = ApiEndpoints.Optional(description),
             Category = ApiEndpoints.Optional(category),
+            Configuration = ProjectConfigurations.Write(configuration),
             CreatedAt = now,
             UpdatedAt = now,
         };

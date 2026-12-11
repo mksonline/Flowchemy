@@ -17,4 +17,10 @@ public sealed record RunOptions
     /// from the cache when they can, and the target itself always runs. <see langword="null"/> runs every widget.
     /// </summary>
     public string? TargetWidgetId { get; init; }
+
+    /// <summary>
+    /// The time each widget may take, in seconds, from the project's Configuration; never more than
+    /// <see cref="EngineOptions.WidgetTimeoutSeconds"/>, which applies when <see langword="null"/>.
+    /// </summary>
+    public int? WidgetTimeoutSeconds { get; init; }
 }

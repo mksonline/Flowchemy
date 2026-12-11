@@ -286,7 +286,8 @@ public sealed class ProjectsTests : ClientTestContext
 
         dialogs.Find("#project-name").Input("  Hello World ");
         dialogs.Find("#project-description").Change("First try");
-        dialogs.Find("#project-category").Change(" Demos ");
+        dialogs.Find("#project-category").Input(" Demos ");
+        dialogs.Find("#project-category").Blur();
         dialogs.Find("#project-save").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("CreateProject Hello World|First try|Demos", Api.Calls));
@@ -345,7 +346,8 @@ public sealed class ProjectsTests : ClientTestContext
         Assert.Equal("Demos", dialogs.Find("#project-category").GetAttribute("value"));
         dialogs.Find("#project-name").Input("Final");
         dialogs.Find("#project-description").Change("  ");
-        dialogs.Find("#project-category").Change("Reports");
+        dialogs.Find("#project-category").Input("Reports");
+        dialogs.Find("#project-category").Blur();
         dialogs.Find("#project-save").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Final", Assert.Single(cut.FindAll(".project")).TextContent, StringComparison.Ordinal));

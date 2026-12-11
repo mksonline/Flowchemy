@@ -32,12 +32,30 @@ public sealed class WidgetMetadataTests
     [InlineData(typeof(NumberExpressionWidget), "uses the expression editor, which needs a string property")]
     [InlineData(typeof(ToggleStoreWidget), "uses the store editor, which needs a string property")]
     [InlineData(typeof(NumberSentToServerWidget), "is marked SendsToServer, which needs a string property")]
+    [InlineData(typeof(NumberRoleWidget), "uses the role editor, which needs a string property")]
+    [InlineData(typeof(TextRoleDialsWidget), "uses the role-dials editor, which needs a key/value property")]
+    [InlineData(typeof(TextVersionsWidget), "uses the versions editor, which needs a key/value property")]
+    [InlineData(typeof(HostWithoutSendingWidget), "names a TargetHostProperty, which needs SendsToServer")]
+    [InlineData(typeof(HostOfMissingPropertyWidget), "names the TargetHostProperty Address, which isn't another string property")]
+    [InlineData(typeof(HostOfItselfWidget), "names the TargetHostProperty Token, which isn't another string property")]
     public void Describe_InvalidWidgetClass_ThrowsWithTheRule(Type widgetType, string rule)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => WidgetDescriptor.Create(widgetType));
 
         Assert.Contains(rule, exception.Message, StringComparison.Ordinal);
         Assert.Contains(widgetType.Name, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Describe_AssistantAndTargetHost_InfersTheEditorAndNamesTheHostById()
+    {
+        var descriptor = WidgetDescriptor.Create(typeof(AssistantAndHostWidget<int>));
+
+        var assistant = descriptor.Properties.Single(property => property.Id == "assistant");
+        var token = descriptor.Properties.Single(property => property.Id == "token");
+        Assert.Equal(Editors.Assistant, assistant.Editor);
+        Assert.Equal(("apiUrl", true), (token.TargetHostProperty, token.SendsToServer));
+        Assert.Null(assistant.TargetHostProperty);
     }
 
     [Fact]
@@ -137,6 +155,66 @@ public sealed class WidgetMetadataTests
     {
         [Property("Port", SendsToServer = true)]
         public int Port { get; set; }
+    }
+
+    [Widget("test.number-role", "Number role", "Testing")]
+    private abstract class NumberRoleWidget : WidgetBase
+    {
+        [Property("Role", Editor = Editors.Role)]
+        public int Role { get; set; }
+    }
+
+    [Widget("test.text-role-dials", "Text role dials", "Testing")]
+    private abstract class TextRoleDialsWidget : WidgetBase
+    {
+        [Property("Dials", Editor = Editors.RoleDials)]
+        public string Dials { get; set; } = string.Empty;
+    }
+
+    [Widget("test.text-versions", "Text versions", "Testing")]
+    private abstract class TextVersionsWidget : WidgetBase
+    {
+        [Property("Versions", Editor = Editors.Versions)]
+        public string Versions { get; set; } = string.Empty;
+    }
+
+    [Widget("test.host-without-sending", "Host without sending", "Testing")]
+    private abstract class HostWithoutSendingWidget : WidgetBase
+    {
+        [Property("Url")]
+        public string Url { get; set; } = string.Empty;
+
+        [Property("Token", TargetHostProperty = nameof(Url))]
+        public string Token { get; set; } = string.Empty;
+    }
+
+    [Widget("test.host-of-missing", "Host of missing", "Testing")]
+    private abstract class HostOfMissingPropertyWidget : WidgetBase
+    {
+        [Property("Token", SendsToServer = true, TargetHostProperty = "Address")]
+        public string Token { get; set; } = string.Empty;
+    }
+
+    [Widget("test.host-of-itself", "Host of itself", "Testing")]
+    private abstract class HostOfItselfWidget : WidgetBase
+    {
+        [Property("Token", SendsToServer = true, TargetHostProperty = nameof(Token))]
+        public string Token { get; set; } = string.Empty;
+    }
+
+    [Widget("test.assistant-and-host", "Assistant and host", "Testing")]
+    private sealed class AssistantAndHostWidget<T> : WidgetBase
+    {
+        [Property("Assistant")]
+        public AssistantRef Assistant { get; set; }
+
+        [Property("API URL")]
+        public string ApiUrl { get; set; } = string.Empty;
+
+        [Property("Token", SendsToServer = true, TargetHostProperty = nameof(ApiUrl))]
+        public string Token { get; set; } = string.Empty;
+
+        protected override Task ExecuteCoreAsync(IWidgetContext context, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     [Widget("test.read-only-property", "Read-only property", "Testing")]

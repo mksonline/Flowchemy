@@ -8,5 +8,13 @@ namespace Flowchemy.Web.Client.Api;
 /// <param name="UpdatedAt">When it last changed (UTC).</param>
 /// <param name="Widgets">The widget types its workflows use, each once, in the order they first appear (DEC-029).</param>
 /// <param name="Category">An optional category, shown on the project's tile (R1.13).</param>
+/// <param name="Configuration">The project's Configuration (R1.24), or none.</param>
 public sealed record ProjectDto(
-    Guid Id, string Name, string? Description, DateTime CreatedAt, DateTime UpdatedAt, IReadOnlyList<ProjectWidgetDto> Widgets, string? Category = null);
+    Guid Id,
+    string Name,
+    string? Description,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    IReadOnlyList<ProjectWidgetDto> Widgets,
+    string? Category = null,
+    Flowchemy.Core.Model.ProjectConfiguration? Configuration = null);

@@ -1,4 +1,5 @@
 using Flowchemy.Core.References;
+using Flowchemy.Infrastructure.ApiKeys;
 using Flowchemy.Infrastructure.Audit;
 using Flowchemy.Infrastructure.Data;
 using Flowchemy.Infrastructure.Vaults;
@@ -32,11 +33,23 @@ internal static class ApiKeyEndpoints
         api.MapGet("/api-keys/{id:guid}/usage", UsageAsync);
     }
 
-    private static ApiKeyDto ToDto(ApiKey key) => new(
-        key.Id, key.Name, key.Description, ApiEndpoints.Utc(key.CreatedAt), ApiEndpoints.Utc(key.UpdatedAt), ApiEndpoints.Utc(key.ValueSetAt));
+    /// <summary>The most uses a limit may allow.</summary>
+    public const int MaxLimit = 100_000_000;
+
+    private static ApiKeyDto ToDto(ApiKey key, TimeProvider timeProvider) => new(
+        key.Id,
+        key.Name,
+        key.Description,
+        ApiEndpoints.Utc(key.CreatedAt),
+        ApiEndpoints.Utc(key.UpdatedAt),
+        ApiEndpoints.Utc(key.ValueSetAt),
+        key.Hosts,
+        key.RequestsPerMinute,
+        key.RequestsPerMonth,
+        key.Month == timeProvider.GetUtcNow().UtcDateTime.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture) ? key.MonthUses : 0);
 
     private static async Task<Results<ValidationProblem, Ok<ApiKeyPageDto>>> ListAsync(
-        string? search, int? page, int? pageSize, FlowchemyDbContext db, CancellationToken cancellationToken)
+        string? search, int? page, int? pageSize, FlowchemyDbContext db, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         if (ListPaging.Validate(page, pageSize, "API keys") is { } problem)
         {
@@ -52,12 +65,12 @@ internal static class ApiKeyEndpoints
             page,
             pageSize,
             cancellationToken);
-        return TypedResults.Ok(new ApiKeyPageDto([.. items.Select(ToDto)], total, served, size));
+        return TypedResults.Ok(new ApiKeyPageDto([.. items.Select(key => ToDto(key, timeProvider))], total, served, size));
     }
 
-    private static async Task<Results<NotFound, Ok<ApiKeyDto>>> GetAsync(Guid id, FlowchemyDbContext db, CancellationToken cancellationToken) =>
+    private static async Task<Results<NotFound, Ok<ApiKeyDto>>> GetAsync(Guid id, FlowchemyDbContext db, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         await db.ApiKeys.AsNoTracking().FirstOrDefaultAsync(key => key.Id == id, cancellationToken) is { } key
-            ? TypedResults.Ok(ToDto(key))
+            ? TypedResults.Ok(ToDto(key, timeProvider))
             : TypedResults.NotFound();
 
     private static async Task<Results<ValidationProblem, Created<ApiKeyDto>>> CreateAsync(
@@ -78,6 +91,7 @@ internal static class ApiKeyEndpoints
         await ApiEndpoints.CheckCapAsync(db.ApiKeys, MaxPerWorkspace, "API keys", errors, cancellationToken);
         CheckDescription(input.Description, errors);
         CheckValue(input.Value, errors);
+        var hosts = CheckHostsAndLimits(input.Hosts, input.RequestsPerMinute, input.RequestsPerMonth, errors);
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors, title: ProblemTitle);
@@ -93,6 +107,9 @@ internal static class ApiKeyEndpoints
             CreatedAt = now,
             UpdatedAt = now,
             ValueSetAt = now,
+            Hosts = ApiKeyHosts.Write(hosts),
+            RequestsPerMinute = input.RequestsPerMinute,
+            RequestsPerMonth = input.RequestsPerMonth,
         };
         db.ApiKeys.Add(key);
         if (await UniqueNames.SaveAsync(() => AuditAsync(AuditEventTypes.ApiKeyCreated, key, context, db, audit, cancellationToken), NameInUse(input.Name), ProblemTitle) is { } lost)
@@ -100,7 +117,7 @@ internal static class ApiKeyEndpoints
             return lost;
         }
 
-        return TypedResults.Created($"/api/v1/api-keys/{key.Id}", ToDto(key));
+        return TypedResults.Created($"/api/v1/api-keys/{key.Id}", ToDto(key, timeProvider));
     }
 
     private static async Task<Results<NotFound, ValidationProblem, Ok<ApiKeyDto>>> UpdateAsync(
@@ -120,6 +137,7 @@ internal static class ApiKeyEndpoints
             CheckValue(input.Value, errors);
         }
 
+        var hosts = CheckHostsAndLimits(input.Hosts, input.RequestsPerMinute, input.RequestsPerMonth, errors);
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors, title: ProblemTitle);
@@ -133,9 +151,12 @@ internal static class ApiKeyEndpoints
             key.ValueSetAt = now;
         }
 
+        key.Hosts = ApiKeyHosts.Write(hosts);
+        key.RequestsPerMinute = input.RequestsPerMinute;
+        key.RequestsPerMonth = input.RequestsPerMonth;
         key.UpdatedAt = now;
         await AuditAsync(AuditEventTypes.ApiKeyUpdated, key, context, db, audit, cancellationToken);
-        return TypedResults.Ok(ToDto(key));
+        return TypedResults.Ok(ToDto(key, timeProvider));
     }
 
     private static async Task<Results<NotFound, NoContent>> DeleteAsync(
@@ -169,6 +190,27 @@ internal static class ApiKeyEndpoints
     }
 
     private static string NameInUse(string name) => $"An API key named \"{name}\" already exists.";
+
+    // The hosts the key may go to and its limits (R1.51, DEC-047).
+    private static IReadOnlyList<string> CheckHostsAndLimits(string? hosts, int? perMinute, int? perMonth, Dictionary<string, string[]> errors)
+    {
+        if (!ApiKeyHosts.TryParse(hosts, out var parsed, out var problem))
+        {
+            errors["hosts"] = [problem!];
+        }
+
+        if (perMinute is < 1 or > MaxLimit)
+        {
+            errors["requestsPerMinute"] = ["Allow at least 1 use a minute, or leave it empty for no limit."];
+        }
+
+        if (perMonth is < 1 or > MaxLimit)
+        {
+            errors["requestsPerMonth"] = ["Allow at least 1 use a month, or leave it empty for no limit."];
+        }
+
+        return parsed;
+    }
 
     private static void CheckDescription(string? description, Dictionary<string, string[]> errors)
     {

@@ -54,6 +54,12 @@ public static class IssueCodes
     /// <summary>FCH3006: a template placeholder has no value.</summary>
     public const string PlaceholderWithoutValue = "FCH3006";
 
+    /// <summary>FCH3007: an Expression field can't be read (R1.49); on a run it is an error, and so is a failed evaluation.</summary>
+    public const string InvalidExpression = "FCH3007";
+
+    /// <summary>FCH3008: a property that doesn't send its value to a server refers to an API key (<c>$api:</c>, R1.39).</summary>
+    public const string ApiKeyNotAllowedHere = "FCH3008";
+
     /// <summary>FCH4001: a link refers to a port the widget doesn't have.</summary>
     public const string UnknownPort = "FCH4001";
 
@@ -83,6 +89,21 @@ public static class IssueCodes
 
     /// <summary>FCH5002: a file the workflow names doesn't exist in this workspace (an error on a run).</summary>
     public const string FileNotFound = "FCH5002";
+
+    /// <summary>FCH5003: an assistant the workflow names doesn't exist in this workspace (an error on a run).</summary>
+    public const string AssistantNotFound = "FCH5003";
+
+    /// <summary>FCH5004: a variable the workflow refers to (<c>$var:</c>) doesn't exist and no step sets it (an error on a run).</summary>
+    public const string VariableNotFound = "FCH5004";
+
+    /// <summary>FCH5005: an API key the workflow refers to (<c>$api:</c>) doesn't exist in this workspace (an error on a run).</summary>
+    public const string ApiKeyNotFound = "FCH5005";
+
+    /// <summary>FCH5006: an API key was refused for a step: its target host isn't one the key is bound to, or the key reached a usage limit (runs only, R1.51).</summary>
+    public const string ApiKeyRefused = "FCH5006";
+
+    /// <summary>FCH5007: the project's Configuration doesn't allow a credential, assistant or store the workflow uses (an error on a run).</summary>
+    public const string NotAllowedInProject = "FCH5007";
 
     /// <summary>FCH6001: a recommendation after a step: it took long.</summary>
     public const string SlowStep = "FCH6001";

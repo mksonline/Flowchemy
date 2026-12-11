@@ -12,11 +12,28 @@
     "name": { "type": "string", "minLength": 1, "maxLength": 100 },
     "description": { "type": "string" },
     "category": { "type": "string", "maxLength": 50 },
+    "configuration": { "$ref": "#/$defs/configuration" },
     "exportedAt": { "type": "string", "description": "Informational: when the file was exported (UTC)." },
     "exportedBy": { "type": "string", "description": "Informational: the Flowchemy version that exported it." },
     "workflows": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/workflow" } }
   },
   "$defs": {
+    "configuration": {
+      "type": "object",
+      "description": "The project's Configuration: the default assistant, the time per widget, and the credentials, assistants and document stores it may use (a missing list allows all).",
+      "properties": {
+        "defaultAssistant": { "type": "string", "maxLength": 100 },
+        "widgetTimeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
+        "credentials": { "$ref": "#/$defs/names" },
+        "assistants": { "$ref": "#/$defs/names" },
+        "stores": { "$ref": "#/$defs/names" }
+      }
+    },
+    "names": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+    },
     "id": {
       "type": "string",
       "pattern": "^[a-z0-9-]{1,64}$",

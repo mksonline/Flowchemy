@@ -42,6 +42,18 @@ public static class AuditEventTypes
     /// <summary>An API key was deleted.</summary>
     public const string ApiKeyDeleted = "api-key.deleted";
 
+    /// <summary>A run was refused an API key: a host it isn't bound to, or a usage limit (R1.51). Never the value.</summary>
+    public const string ApiKeyRefused = "api-key.refused";
+
+    /// <summary>An assistant was created.</summary>
+    public const string AssistantCreated = "assistant.created";
+
+    /// <summary>An assistant was changed.</summary>
+    public const string AssistantUpdated = "assistant.updated";
+
+    /// <summary>An assistant was deleted.</summary>
+    public const string AssistantDeleted = "assistant.deleted";
+
     /// <summary>A document store was created; the subject is its name.</summary>
     public const string DocumentStoreCreated = "document-store.created";
 

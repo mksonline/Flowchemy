@@ -19,6 +19,7 @@ namespace Flowchemy.Engine;
 /// <param name="logger">The widget's logger.</param>
 /// <param name="run">The run, workspace and widget ids.</param>
 /// <param name="maxOutputCharacters">The output-size quota.</param>
+/// <param name="references">The run's variables and the key values to redact from published results.</param>
 internal sealed class RunWidgetContext(
     AnalyzedWidget widget,
     Dictionary<(string WidgetId, string PortId), object> outputs,
@@ -26,7 +27,8 @@ internal sealed class RunWidgetContext(
     IServiceProvider services,
     ILogger logger,
     RunInfo run,
-    int maxOutputCharacters) : IWidgetContext
+    int maxOutputCharacters,
+    RunReferences references) : IWidgetContext
 {
     private readonly List<ResultPublished> _published = [];
 
@@ -123,13 +125,16 @@ internal sealed class RunWidgetContext(
         outputs[(widget.Id, port.Id)] = value;
     }
 
+    /// <inheritdoc/>
+    public void SetVariable(string name, string value) => references.SetVariable(name, value);
+
     /// <inheritdoc />
     /// <exception cref="InvalidOperationException"><typeparamref name="T"/> has no registered data type.</exception>
     public void Publish<T>(T value, string? title = null)
     {
         var dataType = dataTypes.Find(typeof(T))
             ?? throw new InvalidOperationException($"A {typeof(T).Name} can't be published: it has no registered data type.");
-        object? shown = value is string text ? SecretRedactor.Redact(text) : value;
+        object? shown = value is string text ? SecretRedactor.Redact(text, references.Secrets) : value;
         _published.Add(new ResultPublished(widget.Id, title, dataType.Id, shown));
     }
 

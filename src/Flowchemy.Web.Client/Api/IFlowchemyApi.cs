@@ -102,6 +102,57 @@ public interface IFlowchemyApi
     /// <returns>The projects' names.</returns>
     Task<UsageDto> GetApiKeyUsageAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Lists the workspace's assistants a page at a time, by name (R1.36).</summary>
+    /// <param name="search">Text the name, description, model, credential or role contains, or <see langword="null"/> for every assistant.</param>
+    /// <param name="page">The page, counted from 1.</param>
+    /// <param name="pageSize">Assistants per page, 1 to 100.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The page: the last one when <paramref name="page"/> is past the end.</returns>
+    Task<AssistantPageDto> GetAssistantsAsync(string? search, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>Creates an assistant.</summary>
+    /// <param name="input">The assistant.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The created assistant.</returns>
+    Task<AssistantDto> CreateAssistantAsync(AssistantInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Changes an assistant.</summary>
+    /// <param name="id">The assistant id.</param>
+    /// <param name="input">The assistant.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The changed assistant.</returns>
+    Task<AssistantDto> UpdateAssistantAsync(Guid id, AssistantInputDto input, CancellationToken cancellationToken);
+
+    /// <summary>Deletes an assistant.</summary>
+    /// <param name="id">The assistant id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that completes when it is gone.</returns>
+    Task DeleteAssistantAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Finds the projects that pick an assistant in a widget or as their default.</summary>
+    /// <param name="id">The assistant id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The projects' names.</returns>
+    Task<UsageDto> GetAssistantUsageAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Sends a short prompt through an assistant and returns its reply.</summary>
+    /// <param name="id">The assistant id.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether it answered, and the reply.</returns>
+    Task<AssistantTestDto> TestAssistantAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The categories the workspace's projects use, for suggestions.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The categories, sorted.</returns>
+    Task<IReadOnlyList<string>> GetProjectCategoriesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Saves a project's Configuration (R1.24).</summary>
+    /// <param name="id">The project id.</param>
+    /// <param name="configuration">The Configuration.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The changed project.</returns>
+    Task<ProjectDto> ConfigureProjectAsync(Guid id, Flowchemy.Core.Model.ProjectConfiguration configuration, CancellationToken cancellationToken);
+
     /// <summary>What the server offers for document stores: its roots, OneDrive and the limits.</summary>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The setup.</returns>

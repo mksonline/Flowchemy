@@ -46,4 +46,11 @@ public sealed record PropertyDescriptor
     /// <summary>Whether the widget sends the value to a server, so it may hold <c>$api:</c> references (R1.39, R1.50).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SendsToServer { get; init; }
+
+    /// <summary>
+    /// For a <see cref="SendsToServer"/> property: the id of the property that holds the URL the value goes to, or
+    /// <see langword="null"/> (<see cref="PropertyAttribute.TargetHostProperty"/>).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetHostProperty { get; init; }
 }

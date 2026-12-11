@@ -38,4 +38,11 @@ public sealed class PropertyAttribute(string label) : Attribute
     /// properties may hold <c>$api:</c> references to API keys (R1.39); the editor offers keys only there (R1.50).
     /// </summary>
     public bool SendsToServer { get; set; }
+
+    /// <summary>
+    /// For a <see cref="SendsToServer"/> property: the C# name of the widget's string property that holds the URL the
+    /// value goes to (R1.51, DEC-047). The engine fills an <c>$api:</c> key in only when that URL's host is one the key
+    /// is bound to; without a target host, a key bound to hosts is refused here.
+    /// </summary>
+    public string? TargetHostProperty { get; set; }
 }

@@ -30,4 +30,13 @@ internal static partial class EngineLog
     /// <param name="timeoutSeconds">The timeout it exceeded.</param>
     [LoggerMessage(EventId = 2003, Level = LogLevel.Warning, Message = "Run {RunId}: widget {WidgetType} ({WidgetId}) timed out after {TimeoutSeconds} s")]
     public static partial void WidgetTimedOut(ILogger logger, string runId, string widgetType, string widgetId, int timeoutSeconds);
+
+    /// <summary>Logs a step that couldn't start because a reference couldn't be filled in; never a name or a value.</summary>
+    /// <param name="logger">The engine's logger.</param>
+    /// <param name="runId">The run's id.</param>
+    /// <param name="widgetType">The widget's type id.</param>
+    /// <param name="widgetId">The widget's id.</param>
+    /// <param name="code">The issue code, such as FCH5006.</param>
+    [LoggerMessage(EventId = 2004, Level = LogLevel.Warning, Message = "Run {RunId}: widget {WidgetType} ({WidgetId}) didn't start: {Code}")]
+    public static partial void ReferencesRefused(ILogger logger, string runId, string widgetType, string widgetId, string code);
 }

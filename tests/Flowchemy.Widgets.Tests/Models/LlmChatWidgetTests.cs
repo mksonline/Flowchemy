@@ -103,7 +103,7 @@ public sealed class LlmChatWidgetTests
 
         var exception = await Assert.ThrowsAsync<WidgetException>(() => harness.RunAsync(Token));
 
-        Assert.Equal("\"Model\" is required.", exception.Message);
+        Assert.Equal("\"Model\" is required without an assistant.", exception.Message);
     }
 
     [Fact]
@@ -147,12 +147,17 @@ public sealed class LlmChatWidgetTests
         Assert.Equal(("flowchemy.llm-chat", "LLM Chat", "Models", "SmartToy"), (descriptor.TypeId, descriptor.Name, descriptor.Category, descriptor.Icon));
         Assert.Equal(("prompt", "text", true), (descriptor.Inputs[0].Id, descriptor.Inputs[0].DataType, descriptor.Inputs[0].Required));
         Assert.Equal(("response", "text"), (descriptor.Outputs[0].Id, descriptor.Outputs[0].DataType));
-        Assert.Equal(["credential", "model", "systemPrompt", "temperature", "maxOutputTokens"], descriptor.Properties.Select(property => property.Id));
         Assert.Equal(
-            [PropertyGroup.Basic, PropertyGroup.Basic, PropertyGroup.Advanced, PropertyGroup.Advanced, PropertyGroup.Advanced],
+            ["assistant", "credential", "model", "role", "roleDials", "systemPrompt", "temperature", "maxOutputTokens"],
+            descriptor.Properties.Select(property => property.Id));
+        Assert.Equal(
+            [PropertyGroup.Basic, PropertyGroup.Basic, PropertyGroup.Basic, PropertyGroup.Basic, PropertyGroup.Advanced, PropertyGroup.Advanced, PropertyGroup.Advanced, PropertyGroup.Advanced],
             descriptor.Properties.Select(property => property.Group));
-        Assert.Equal(Editors.Credential, descriptor.Properties[0].Editor);
-        var temperature = descriptor.Properties[3];
+        Assert.Equal(
+            [Editors.Assistant, Editors.Credential, Editors.Text, Editors.Role, Editors.RoleDials],
+            descriptor.Properties.Take(5).Select(property => property.Editor));
+        Assert.All(descriptor.Properties, property => Assert.False(property.Required));
+        var temperature = descriptor.Properties[6];
         Assert.Equal(0, temperature.Min);
         Assert.Equal(2, temperature.Max);
         Assert.Equal(0.7, temperature.Default!.GetValue<double>());
@@ -162,5 +167,98 @@ public sealed class LlmChatWidgetTests
     {
         widget.Credential = new CredentialRef("Echo");
         widget.Model = "echo";
+    }
+    [Fact]
+    public async Task Execute_Assistant_UsesItsSetupRoleAndPrompt()
+    {
+        var client = new RecordingChatClient();
+        var assistants = new FakeAssistants(new AssistantSettings
+        {
+            Credential = new CredentialRef("Local"),
+            Model = "llama3.2",
+            Role = "critic",
+            RoleDials = new Dictionary<string, string> { ["harshness"] = "5" },
+            SystemPrompt = "Answer in French.",
+            Temperature = 0.1,
+            MaxOutputTokens = 20,
+        });
+        var harness = new WidgetTestHarness<LlmChatWidget>(
+            w =>
+            {
+                w.Assistant = new AssistantRef("Reviewer");
+                w.SystemPrompt = "Be brief.";
+            },
+            services => services
+                .AddSingleton<IAssistantProvider>(assistants)
+                .AddSingleton<IChatClientProvider>(new FakeChatClientProvider(credential => credential.Name == "Local" ? client : throw new InvalidOperationException())))
+            .WithInput(w => w.Prompt, "My essay");
+
+        await harness.RunAsync(Token);
+
+        Assert.Equal(new AssistantRef("Reviewer"), Assert.Single(assistants.Requests));
+        var system = client.Messages[0].Text;
+        Assert.StartsWith(Core.Roles.RoleCatalog.Find("critic")!.Instructions, system, StringComparison.Ordinal);
+        Assert.Contains("5 of 5", system, StringComparison.Ordinal);
+        Assert.EndsWith("Answer in French.\n\nBe brief.", system, StringComparison.Ordinal);
+        Assert.Equal(("llama3.2", 0.1f, 20), (client.Options!.ModelId, client.Options.Temperature, client.Options.MaxOutputTokens));
+    }
+
+    [Fact]
+    public async Task Execute_RoleOnTheWidget_OverridesTheAssistantsRole()
+    {
+        var client = new RecordingChatClient();
+        var assistants = new FakeAssistants(new AssistantSettings { Credential = new CredentialRef("Local"), Model = "m", Role = "critic" });
+        var harness = new WidgetTestHarness<LlmChatWidget>(
+            w =>
+            {
+                w.Assistant = new AssistantRef("Reviewer");
+                w.Role = "teacher";
+            },
+            services => services
+                .AddSingleton<IAssistantProvider>(assistants)
+                .AddSingleton<IChatClientProvider>(new FakeChatClientProvider(_ => client)))
+            .WithInput(w => w.Prompt, "Fractions");
+
+        await harness.RunAsync(Token);
+
+        Assert.StartsWith(Core.Roles.RoleCatalog.Find("teacher")!.Instructions, client.Messages[0].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_AssistantAndAModel_SaysToChooseOne()
+    {
+        var widget = new LlmChatWidget { Assistant = new AssistantRef("Reviewer"), Model = "llama3.2" };
+
+        var issue = Assert.Single(widget.Validate());
+
+        Assert.Equal("assistant", issue.Path);
+    }
+
+    [Fact]
+    public void Validate_UnknownRole_PointsAtTheRole()
+    {
+        var widget = new LlmChatWidget { Assistant = new AssistantRef("Reviewer"), Role = "wizard" };
+
+        Assert.Equal("role", Assert.Single(widget.Validate()).Path);
+    }
+
+    [Fact]
+    public void Widget_WithAssistantRoleAndDials_RoundTripsThroughJson() =>
+        WidgetAssert.RoundTrips<LlmChatWidget>(w =>
+        {
+            w.Assistant = new AssistantRef("Reviewer");
+            w.Role = "critic";
+            w.RoleDials = new() { ["harshness"] = "4" };
+        });
+
+    private sealed class FakeAssistants(AssistantSettings settings) : IAssistantProvider
+    {
+        public List<AssistantRef> Requests { get; } = [];
+
+        public Task<AssistantSettings> GetAsync(AssistantRef assistant, CancellationToken cancellationToken)
+        {
+            Requests.Add(assistant);
+            return Task.FromResult(settings);
+        }
     }
 }

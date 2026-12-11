@@ -32,10 +32,10 @@ public sealed class ComingSoonTests : ClientTestContext
         var cut = Render<ComingSoon>();
         var title = cut.Find("h1#title").GetAttribute("blazor:elementreference");
 
-        Navigation.NavigateTo("assistants");
+        Navigation.NavigateTo("marketplace");
 
-        cut.WaitForAssertion(() => Assert.Equal("Assistants", cut.Find("h1#title").TextContent));
-        Assert.Contains("milestone M7 of Iteration 1", cut.Find("#milestone").TextContent, StringComparison.Ordinal);
+        cut.WaitForAssertion(() => Assert.Equal("Marketplace", cut.Find("h1#title").TextContent));
+        Assert.Contains("milestone M9 of Iteration 1", cut.Find("#milestone").TextContent, StringComparison.Ordinal);
         var focused = Assert.IsType<Microsoft.AspNetCore.Components.ElementReference>(JSInterop.VerifyFocusAsyncInvoke().Arguments[0]);
         Assert.False(string.IsNullOrEmpty(title));
         Assert.Equal(title, focused.Id);
@@ -63,7 +63,7 @@ public sealed class ComingSoonTests : ClientTestContext
         var cut = Render<ComingSoon>();
 
         cut.Instance.Dispose();
-        Navigation.NavigateTo("assistants");
+        Navigation.NavigateTo("marketplace");
 
         Assert.Equal("Tools", cut.Find("h1#title").TextContent);
     }
@@ -85,6 +85,6 @@ public sealed class ComingSoonTests : ClientTestContext
             .Cast<Microsoft.AspNetCore.Components.RouteAttribute>().Select(route => route.Template.TrimStart('/'));
 
         Assert.Equal(LaterSections.Select(row => row.Data).Order(), routes.Order());
-        Assert.Equal(4, routes.Count());
+        Assert.Equal(3, routes.Count());
     }
 }

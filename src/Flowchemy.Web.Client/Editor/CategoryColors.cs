@@ -16,6 +16,7 @@ public static class CategoryColors
         ["Models"] = "#F4511E",
         ["Outputs"] = "#43A047",
         ["Tools"] = "#6D4C41",
+        ["Logic"] = "#3949AB",
     };
 
     private static readonly Dictionary<string, string> DataTypes = new(StringComparer.OrdinalIgnoreCase)

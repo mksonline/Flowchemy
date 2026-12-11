@@ -116,6 +116,8 @@ public sealed class WorkflowRunner
         }
 
         var outputs = new Dictionary<(string WidgetId, string PortId), object>();
+        var references = new RunReferences(_services.GetService(typeof(IWorkspaceReferences)) as IWorkspaceReferences, order, outputs);
+        var timeoutSeconds = Math.Min(options.WidgetTimeoutSeconds ?? _options.WidgetTimeoutSeconds, _options.WidgetTimeoutSeconds);
         var stopped = new HashSet<string>(StringComparer.Ordinal);
         // A failure that every input after it absorbs with "continue" doesn't fail the run; a skipped widget does.
         var status = RunStatus.Succeeded;
@@ -146,7 +148,7 @@ public sealed class WorkflowRunner
             yield return new WidgetStarted(widget.Id);
             var run = new RunInfo(runId, workspaceId, widget.Id);
             var useCache = options.UseCache && widget.Id != options.TargetWidgetId;
-            var outcome = await ExecuteAsync(widget, run, outputs, useCache, cancellationToken).ConfigureAwait(false);
+            var outcome = await ExecuteAsync(widget, run, outputs, references, useCache, timeoutSeconds, cancellationToken).ConfigureAwait(false);
             if (outcome.Status == RunStatus.Cancelled)
             {
                 yield return Complete(runId, RunStatus.Cancelled, issues, started);
@@ -155,6 +157,11 @@ public sealed class WorkflowRunner
 
             if (outcome.Status == RunStatus.Failed)
             {
+                foreach (var issue in outcome.Advice)
+                {
+                    yield return new IssueRaised(widget.Id, issue);
+                }
+
                 yield return outcome.Failure!;
                 stopped.Add(widget.Id);
                 if (!widget.Outgoing.Any(Continues))
@@ -223,10 +230,33 @@ public sealed class WorkflowRunner
     }
 
     private async Task<WidgetOutcome> ExecuteAsync(
-        AnalyzedWidget widget, RunInfo run, Dictionary<(string WidgetId, string PortId), object> outputs, bool useCache, CancellationToken cancellationToken)
+        AnalyzedWidget widget,
+        RunInfo run,
+        Dictionary<(string WidgetId, string PortId), object> outputs,
+        RunReferences references,
+        bool useCache,
+        int timeoutSeconds,
+        CancellationToken cancellationToken)
     {
+        var fill = await references.FillAsync(widget, run, cancellationToken).ConfigureAwait(false);
+        if (fill.Failure is { } failure)
+        {
+            EngineLog.ReferencesRefused(_logger, run.RunId, widget.Descriptor.TypeId, widget.Id, failure.Code);
+            return new WidgetOutcome(
+                RunStatus.Failed,
+                new WidgetFailed(widget.Id, failure.Message, failure.Recommendation),
+                Advice: [ValidationIssue.Error(failure.Code, failure.Message, failure.Recommendation ?? string.Empty)]);
+        }
+
+        if (!ReferenceEquals(fill.Bound, widget.Node.Properties)
+            && WidgetPropertyBinder.Bind(widget.Widget, fill.Bound).FirstOrDefault(issue => issue.Severity == IssueSeverity.Error) is { } bindError)
+        {
+            return Failed(widget, $"{widget.Label}: {bindError.Message}", bindError.Recommendation);
+        }
+
+        useCache &= !fill.UsesKeys; // a step that sends a key reaches a server each time, within the key's limits
         var inputs = RunWidgetContext.Inputs(widget, outputs);
-        var key = StepKey.Compute(run.WorkspaceId, widget, inputs);
+        var key = StepKey.Compute(run.WorkspaceId, widget, fill.Filled, inputs);
         var started = _time.GetTimestamp();
         IReadOnlyList<ResultPublished> published;
         CachedStep? cached = null;
@@ -243,8 +273,8 @@ public sealed class WorkflowRunner
         else
         {
             var context = new RunWidgetContext(
-                widget, outputs, _catalog.DataTypes, _services, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(_options.WidgetTimeoutSeconds), _time);
+                widget, outputs, _catalog.DataTypes, _services, _loggers.CreateLogger(widget.Widget.GetType()), run, _options.MaxOutputCharacters, references);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds), _time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             try
             {
@@ -260,26 +290,40 @@ public sealed class WorkflowRunner
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested)
             {
-                EngineLog.WidgetTimedOut(_logger, run.RunId, widget.Descriptor.TypeId, widget.Id, _options.WidgetTimeoutSeconds);
+                EngineLog.WidgetTimedOut(_logger, run.RunId, widget.Descriptor.TypeId, widget.Id, timeoutSeconds);
                 return Failed(
                     widget,
-                    $"{widget.Descriptor.Name} didn't finish within {_options.WidgetTimeoutSeconds} seconds.",
-                    "Try again. If it keeps happening, ask whoever runs this Flowchemy server to raise Flowchemy:Limits:WidgetTimeoutSeconds.");
+                    $"{widget.Descriptor.Name} didn't finish within {timeoutSeconds} seconds.",
+                    timeoutSeconds < _options.WidgetTimeoutSeconds
+                        ? "Try again, or allow more time per widget in the project's Configuration."
+                        : "Try again. If it keeps happening, ask whoever runs this Flowchemy server to raise Flowchemy:Limits:WidgetTimeoutSeconds.");
             }
 
             published = context.Published;
-            _cache.Set(key, new CachedStep(
-                widget.Descriptor.Outputs
-                    .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
-                    .ToDictionary(port => port.Id, port => outputs[(widget.Id, port.Id)], StringComparer.Ordinal),
-                published));
+            if (references.Secrets.Count > 0)
+            {
+                // A key the step was given never travels on: not downstream, not in results, not in previews.
+                foreach (var port in widget.Descriptor.Outputs.Where(port => outputs.TryGetValue((widget.Id, port.Id), out var value) && value is string))
+                {
+                    outputs[(widget.Id, port.Id)] = SecretRedactor.Redact((string)outputs[(widget.Id, port.Id)], references.Secrets);
+                }
+            }
+
+            if (!fill.UsesKeys)
+            {
+                _cache.Set(key, new CachedStep(
+                    widget.Descriptor.Outputs
+                        .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
+                        .ToDictionary(port => port.Id, port => outputs[(widget.Id, port.Id)], StringComparer.Ordinal),
+                    published));
+            }
         }
 
         var elapsed = (long)_time.GetElapsedTime(started).TotalMilliseconds;
         var inputTexts = inputs.Select(input => Text(input.Value, input.Link.ToPort.DataType)).ToList();
         var outputTexts = widget.Descriptor.Outputs
             .Where(port => outputs.ContainsKey((widget.Id, port.Id)))
-            .Select(port => (port.Id, port.DataType, Text: Text(outputs[(widget.Id, port.Id)], port.DataType)))
+            .Select(port => (port.Id, port.DataType, Text: SecretRedactor.Redact(Text(outputs[(widget.Id, port.Id)], port.DataType), references.Secrets)))
             .ToList();
         var succeeded = new WidgetSucceeded(
             widget.Id,

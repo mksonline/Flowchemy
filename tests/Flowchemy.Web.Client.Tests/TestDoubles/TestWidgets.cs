@@ -65,6 +65,27 @@ public static class TestWidgets
         ]);
 
     /// <summary>Every descriptor, in catalog order.</summary>
+    /// <summary>A Brief-like widget: its text, then its earlier versions (R1.52). Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Brief { get; } = Widget("test.brief", "Brief", "Prompts", null,
+        inputs: [],
+        outputs: [Port("prompt", "Prompt", "text")],
+        properties:
+        [
+            Property("brief", "Brief", Editors.MultilineText, required: true),
+            Property("versions", "Versions", Editors.Versions, "dictionary", group: PropertyGroup.Advanced),
+        ]);
+
+    /// <summary>A widget with an assistant, a role and its dials (R1.36, R1.37). Not in <see cref="All"/>.</summary>
+    public static WidgetDescriptor Assisted { get; } = Widget("test.assisted", "Assisted", "Models", null,
+        inputs: [],
+        outputs: [Port("response", "Response", "text")],
+        properties:
+        [
+            Property("assistant", "Assistant", Editors.Assistant, "assistant"),
+            Property("role", "Role", Editors.Role),
+            Property("roleDials", "Role dials", Editors.RoleDials, "dictionary"),
+        ]);
+
     public static IReadOnlyList<WidgetDescriptor> All { get; } = [TextInput, DocumentLoader, PromptTemplate, LlmChat, TextOutput, DocumentSink, Fields];
 
     private static WidgetDescriptor Widget(

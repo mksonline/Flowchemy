@@ -364,6 +364,36 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
         Assert.Equal(expected, ReferenceUsage.RefersTo(document, ReferenceSyntax.ApiKey, "OpenAIKey"));
     }
 
+    [Fact]
+    public async Task Create_HostsAndLimits_AreNormalizedAndReturned()
+    {
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", null, Secret, "https://API.openai.com/v1, *.Example.com", 60, 1000), Ct);
+
+        var key = (await response.Content.ReadFromJsonAsync<ApiKeyDto>(Ct))!;
+        Assert.Equal(("api.openai.com\n*.example.com", 60, 1000, 0), (key.Hosts, key.RequestsPerMinute, key.RequestsPerMonth, key.UsesThisMonth));
+    }
+
+    [Fact]
+    public async Task Update_EmptyHostsAndNoLimits_ClearsThem()
+    {
+        var created = await (await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", null, Secret, "api.openai.com", 60, 1000), Ct)).Content.ReadFromJsonAsync<ApiKeyDto>(Ct);
+
+        var updated = await (await _client.PutAsJsonAsync($"api/v1/api-keys/{created!.Id}", new ApiKeyUpdateDto(null, null, " "), Ct)).Content.ReadFromJsonAsync<ApiKeyDto>(Ct);
+
+        Assert.Equal((null, null, null), (updated!.Hosts, updated.RequestsPerMinute, updated.RequestsPerMonth));
+    }
+
+    [Theory]
+    [InlineData("api.*.com", null, null, "hosts")]
+    [InlineData(null, 0, null, "requestsPerMinute")]
+    [InlineData(null, null, -1, "requestsPerMonth")]
+    public async Task Create_BadHostsOrLimits_Is400AtTheField(string? hosts, int? perMinute, int? perMonth, string field)
+    {
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", null, Secret, hosts, perMinute, perMonth), Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, field);
+    }
+
     private async Task<ApiKeyDto> CreateAsync(string name, string? description, string value)
     {
         var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto(name, description, value), Ct);

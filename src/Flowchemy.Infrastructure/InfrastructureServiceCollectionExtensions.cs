@@ -63,6 +63,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddScoped<WorkspaceFileStore>();
         services.TryAddScoped<IFileStore>(provider => provider.GetRequiredService<WorkspaceFileStore>());
         services.TryAddScoped<AuditLog>();
+        services.TryAddScoped<ApiKeys.ApiKeyUsage>();
+        services.TryAddScoped<IAssistantProvider, Assistants.AssistantProvider>();
+        services.TryAddScoped<IWidgetHttp, Http.WidgetHttpClient>();
         services.AddOptions<MailOptions>()
             .Validate(options => MailAddress.TryCreate(options.From, out _), "Flowchemy:Mail:From must be an email address, such as Flowchemy <no-reply@example.com>.")
             .Validate(options => options.Port is > 0 and <= 65535, "Flowchemy:Mail:Port must be between 1 and 65535.")

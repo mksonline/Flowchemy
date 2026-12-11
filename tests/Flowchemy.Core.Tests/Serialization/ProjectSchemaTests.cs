@@ -17,6 +17,7 @@ public sealed class ProjectSchemaTests
     public static TheoryData<string, Type> Levels => new()
     {
         { "#", typeof(ProjectDocument) },
+        { "configuration", typeof(ProjectConfiguration) },
         { "workflow", typeof(WorkflowDocument) },
         { "widget", typeof(WidgetNode) },
         { "inputSettings", typeof(InputSettings) },
@@ -56,6 +57,12 @@ public sealed class ProjectSchemaTests
         Assert.Equal(ProjectDocument.CurrentFormatVersion, project["formatVersion"]!["maximum"]!.GetValue<int>());
         Assert.Equal(ProjectDocument.MaxCategoryLength, project["category"]!["maxLength"]!.GetValue<int>());
         Assert.Equal(ProjectDocument.SchemaUrl, Schema["$id"]!.GetValue<string>());
+        var configuration = Properties("configuration");
+        Assert.Equal(ProjectConfiguration.MaxWidgetTimeoutSeconds, configuration["widgetTimeoutSeconds"]!["maximum"]!.GetValue<int>());
+        Assert.Equal(ProjectConfiguration.MaxNameLength, configuration["defaultAssistant"]!["maxLength"]!.GetValue<int>());
+        var names = (JsonObject)Schema["$defs"]!["names"]!;
+        Assert.Equal(ProjectConfiguration.MaxNames, names["maxItems"]!.GetValue<int>());
+        Assert.Equal(ProjectConfiguration.MaxNameLength, names["items"]!["maxLength"]!.GetValue<int>());
     }
 
     [Theory]

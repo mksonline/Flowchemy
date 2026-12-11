@@ -28,6 +28,10 @@
                     <span class="visually-hidden">Value hidden</span>
                 </div>
                 <MudText Typo="Typo.body2" Class="@($"description mud-text-secondary{(key.Description is null ? " none" : null)}")">@DescriptionText(key)</MudText>
+                @if (Bounds(key) is { } bounds)
+                {
+                    <MudText Typo="Typo.caption" Class="bounds mud-text-secondary">@bounds</MudText>
+                }
                 <div class="tile-foot">
                     <code class="reference" title="Write this in a widget property that sends the key to a server">@Reference(key)</code>
                     <MudText Typo="Typo.caption" Class="updated mud-text-secondary">Set @ListPage.Updated(key.ValueSetAt)</MudText>

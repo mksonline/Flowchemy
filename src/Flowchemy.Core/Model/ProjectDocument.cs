@@ -41,6 +41,10 @@ public sealed record ProjectDocument
     /// </summary>
     public string? Category { get; init; }
 
+    /// <summary>The project's Configuration (R1.24); optional, and left out of the file when empty.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProjectConfiguration? Configuration { get; init; }
+
     /// <summary>When the file was exported, as an ISO 8601 UTC timestamp; informational and ignored on import.</summary>
     public string? ExportedAt { get; init; }
 

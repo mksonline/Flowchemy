@@ -12,6 +12,9 @@ public sealed class Project : IWorkspaceOwned
     /// <summary>The longest project category.</summary>
     public const int MaxCategoryLength = 50;
 
+    /// <summary>The longest stored Configuration, as JSON.</summary>
+    public const int MaxConfigurationLength = 64_000;
+
     /// <summary>The project id.</summary>
     public Guid Id { get; set; }
 
@@ -26,6 +29,9 @@ public sealed class Project : IWorkspaceOwned
 
     /// <summary>An optional category, such as "Demos", shown on the project's tile and matched by search (R1.13).</summary>
     public string? Category { get; set; }
+
+    /// <summary>The project's Configuration (R1.24) as JSON (<see cref="Core.Model.ProjectConfiguration"/>), or none.</summary>
+    public string? Configuration { get; set; }
 
     /// <summary>When the project was created (UTC).</summary>
     public DateTime CreatedAt { get; set; }
