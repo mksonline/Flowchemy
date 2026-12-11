@@ -58,7 +58,7 @@ public sealed class WorkspaceCapTests : IAsyncLifetime
     {
         await FillAsync(ApiKeyEndpoints.MaxPerWorkspace, i => new ApiKey { Id = Guid.NewGuid(), Name = $"K{i}", ProtectedValue = "protected" });
 
-        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OneMore", null, "sk-test"), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OneMore", null, "sk-test", "api.example.com"), Ct);
 
         await AssertCapAsync(response, $"at most {ApiKeyEndpoints.MaxPerWorkspace} API keys");
     }

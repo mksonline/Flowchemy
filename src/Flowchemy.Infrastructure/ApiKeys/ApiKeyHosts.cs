@@ -53,18 +53,13 @@ public static class ApiKeyHosts
     /// <returns>The hosts, one per line.</returns>
     public static string? Write(IReadOnlyList<string> hosts) => hosts.Count == 0 ? null : string.Join('\n', hosts);
 
-    /// <summary>Whether a key bound to <paramref name="hosts"/> may go to <paramref name="host"/>; a key without hosts may go anywhere.</summary>
+    /// <summary>Whether a key bound to <paramref name="hosts"/> may go to <paramref name="host"/>; a key without hosts goes nowhere.</summary>
     /// <param name="hosts">The key's hosts.</param>
     /// <param name="host">The target host, in its ASCII form, or <see langword="null"/> when unknown.</param>
     /// <returns>Whether it may.</returns>
     public static bool Allows(IReadOnlyList<string> hosts, string? host)
     {
-        if (hosts.Count == 0)
-        {
-            return true;
-        }
-
-        if (string.IsNullOrEmpty(host))
+        if (hosts.Count == 0 || string.IsNullOrEmpty(host))
         {
             return false;
         }

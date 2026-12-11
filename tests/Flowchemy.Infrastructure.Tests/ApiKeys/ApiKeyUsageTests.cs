@@ -23,7 +23,7 @@ public sealed class ApiKeyUsageTests : IDisposable
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task UseAsync_UnboundKey_GrantsTheValueAndCountsTheUse()
+    public async Task UseAsync_BoundHost_GrantsTheValueAndCountsTheUse()
     {
         AddKey();
 
@@ -34,6 +34,27 @@ public sealed class ApiKeyUsageTests : IDisposable
         await using var db = _database.CreateContext(_workspace);
         var key = await db.ApiKeys.SingleAsync(Token);
         Assert.Equal((1, 1, "2026-12"), (key.MinuteUses, key.MonthUses, key.Month));
+    }
+
+    [Theory]
+    [InlineData("api.openai.com")]
+    [InlineData(null)]
+    public async Task UseAsync_KeyWithoutHosts_RefusesAndAuditsWithoutTheValue(string? host)
+    {
+        AddKey(hosts: null);
+
+        var result = await UseAsync("OpenAI", host);
+
+        Assert.True(result.Exists);
+        Assert.Null(result.Value);
+        Assert.Contains("isn't bound to any host", result.Message, StringComparison.Ordinal);
+        Assert.Contains("API Keys page", result.Recommendation, StringComparison.Ordinal);
+        var audit = await SingleAuditAsync();
+        Assert.Equal(AuditEventTypes.ApiKeyRefused, audit.Type);
+        Assert.Contains("no-hosts", audit.Subject, StringComparison.Ordinal);
+        Assert.DoesNotContain(Value, audit.Subject, StringComparison.Ordinal);
+        await using var db = _database.CreateContext(_workspace);
+        Assert.Equal(0, (await db.ApiKeys.SingleAsync(Token)).MonthUses);
     }
 
     [Fact]
@@ -62,7 +83,7 @@ public sealed class ApiKeyUsageTests : IDisposable
     [InlineData(null, "doesn't say which host")]
     public async Task UseAsync_HostNotBound_RefusesAndAuditsWithoutTheValue(string? host, string message)
     {
-        AddKey(hosts: "api.openai.com");
+        AddKey();
 
         var result = await UseAsync("OpenAI", host);
 
@@ -81,11 +102,11 @@ public sealed class ApiKeyUsageTests : IDisposable
     {
         AddKey(perMinute: 2);
 
-        Assert.NotNull((await UseAsync("OpenAI", null)).Value);
-        Assert.NotNull((await UseAsync("OpenAI", null)).Value);
-        var third = await UseAsync("OpenAI", null);
+        Assert.NotNull((await UseAsync("OpenAI", "api.openai.com")).Value);
+        Assert.NotNull((await UseAsync("OpenAI", "api.openai.com")).Value);
+        var third = await UseAsync("OpenAI", "api.openai.com");
         _time.Advance(TimeSpan.FromSeconds(30));
-        var nextMinute = await UseAsync("OpenAI", null);
+        var nextMinute = await UseAsync("OpenAI", "api.openai.com");
 
         Assert.Null(third.Value);
         Assert.Contains("limit of 2 uses a minute", third.Message, StringComparison.Ordinal);
@@ -98,11 +119,11 @@ public sealed class ApiKeyUsageTests : IDisposable
     {
         AddKey(perMonth: 1);
 
-        Assert.NotNull((await UseAsync("OpenAI", null)).Value);
+        Assert.NotNull((await UseAsync("OpenAI", "api.openai.com")).Value);
         _time.Advance(TimeSpan.FromSeconds(10));
-        var refused = await UseAsync("OpenAI", null);
+        var refused = await UseAsync("OpenAI", "api.openai.com");
         _time.Advance(TimeSpan.FromMinutes(1)); // into January
-        var newMonth = await UseAsync("OpenAI", null);
+        var newMonth = await UseAsync("OpenAI", "api.openai.com");
 
         Assert.Contains("limit of 1 uses this month", refused.Message, StringComparison.Ordinal);
         Assert.Equal(Value, newMonth.Value);
@@ -119,7 +140,7 @@ public sealed class ApiKeyUsageTests : IDisposable
         var results = new List<ApiKeyUseResult>();
         for (var i = 0; i < 6; i++)
         {
-            results.Add(await UseAsync("OpenAI", null));
+            results.Add(await UseAsync("OpenAI", "api.openai.com"));
         }
 
         Assert.Equal(3, results.Count(result => result.Value is not null));
@@ -127,7 +148,7 @@ public sealed class ApiKeyUsageTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
-    private void AddKey(string? hosts = null, int? perMinute = null, int? perMonth = null)
+    private void AddKey(string? hosts = "api.openai.com", int? perMinute = null, int? perMonth = null)
     {
         using var db = _database.CreateContext(_workspace);
         var now = _time.GetUtcNow().UtcDateTime;

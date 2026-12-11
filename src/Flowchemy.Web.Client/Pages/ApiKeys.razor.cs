@@ -32,7 +32,10 @@ public sealed partial class ApiKeys
 
     private static string DescriptionText(ApiKeyDto key) => key.Description ?? "No description";
 
-    // Where the key may go and how often (R1.51), or null when it may go anywhere without limit.
+    // A key saved before host binding (M6) has no hosts, and runs refuse it until it gets some (the owner, 2026-12-11).
+    private static bool IsUnbound(ApiKeyDto key) => string.IsNullOrWhiteSpace(key.Hosts);
+
+    // Where the key may go and how often (R1.51), or null when it has neither hosts nor limits.
     private static string? Bounds(ApiKeyDto key)
     {
         List<string> parts = [];

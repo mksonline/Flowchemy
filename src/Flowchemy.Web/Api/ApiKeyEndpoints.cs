@@ -191,12 +191,16 @@ internal static class ApiKeyEndpoints
 
     private static string NameInUse(string name) => $"An API key named \"{name}\" already exists.";
 
-    // The hosts the key may go to and its limits (R1.51, DEC-047).
+    // The hosts the key may go to (at least one; the owner, 2026-12-11) and its limits (R1.51, DEC-047).
     private static IReadOnlyList<string> CheckHostsAndLimits(string? hosts, int? perMinute, int? perMonth, Dictionary<string, string[]> errors)
     {
         if (!ApiKeyHosts.TryParse(hosts, out var parsed, out var problem))
         {
             errors["hosts"] = [problem!];
+        }
+        else if (parsed.Count == 0)
+        {
+            errors["hosts"] = ["Add at least one host the key may go to, such as api.openai.com; a key without hosts isn't sent anywhere."];
         }
 
         if (perMinute is < 1 or > MaxLimit)

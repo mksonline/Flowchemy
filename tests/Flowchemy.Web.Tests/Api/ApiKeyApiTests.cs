@@ -17,6 +17,8 @@ namespace Flowchemy.Web.Tests.Api;
 /// </summary>
 public sealed class ApiKeyApiTests : IAsyncLifetime
 {
+    private const string Host = "api.example.com";
+
     private const string Secret = "sk-live-7f3a9c1e5b2d8f4a6c0e";
     private readonly FlowchemyAppFactory _factory = new();
     private HttpClient _client = null!;
@@ -30,7 +32,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     [Fact]
     public async Task Create_Returns201WithoutTheValue()
     {
-        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", " Production account ", Secret), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", " Production account ", Secret, Host), Ct);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync(Ct);
@@ -69,7 +71,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     [InlineData("Näme")]
     public async Task Create_BadName_Is400(string name)
     {
-        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto(name, null, Secret), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto(name, null, Secret, Host), Ct);
 
         await ProjectApiTests.AssertProblemAsync(response, "name");
     }
@@ -79,7 +81,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     {
         await CreateAsync("OpenAIKey", null, Secret);
 
-        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("openaikey", null, "other"), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("openaikey", null, "other", Host), Ct);
 
         await ProjectApiTests.AssertProblemAsync(response, "name");
     }
@@ -101,7 +103,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     [InlineData("a\u001bb")]
     public async Task Create_BadValue_Is400WithoutRepeatingIt(string value)
     {
-        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", null, value), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", null, value, Host), Ct);
 
         await ProjectApiTests.AssertProblemAsync(response, "value");
     }
@@ -111,7 +113,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     {
         var value = Secret + new string('x', ApiKey.MaxValueLength);
 
-        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", null, value), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", null, value, Host), Ct);
 
         Assert.DoesNotContain(Secret, await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         await ProjectApiTests.AssertProblemAsync(response, "value");
@@ -138,7 +140,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     [InlineData("tab\there")]
     public async Task Create_DescriptionWithControlCharacters_Is400(string description)
     {
-        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", description, Secret), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", description, Secret, Host), Ct);
 
         await ProjectApiTests.AssertProblemAsync(response, "description");
     }
@@ -146,7 +148,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     [Fact]
     public async Task Create_DescriptionTooLong_Is400()
     {
-        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", new string('d', ApiKey.MaxDescriptionLength + 1), Secret), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("Key", new string('d', ApiKey.MaxDescriptionLength + 1), Secret, Host), Ct);
 
         await ProjectApiTests.AssertProblemAsync(response, "description");
     }
@@ -156,7 +158,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     {
         var key = await CreateAsync("OpenAIKey", "Old", Secret);
 
-        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto("New", null), Ct);
+        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto("New", null, Host), Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var updated = (await response.Content.ReadFromJsonAsync<ApiKeyDto>(Ct))!;
@@ -169,7 +171,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     {
         var key = await CreateAsync("OpenAIKey", "Keep", "old-value");
 
-        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto("Keep", Secret), Ct);
+        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto("Keep", Secret, Host), Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.DoesNotContain(Secret, await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
@@ -181,7 +183,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     {
         var key = await CreateAsync("OpenAIKey", "Old", Secret);
 
-        var updated = await (await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(" ", null), Ct)).Content.ReadFromJsonAsync<ApiKeyDto>(Ct);
+        var updated = await (await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(" ", null, Host), Ct)).Content.ReadFromJsonAsync<ApiKeyDto>(Ct);
 
         Assert.Null(updated!.Description);
     }
@@ -191,7 +193,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     {
         var key = await CreateAsync("OpenAIKey", null, Secret);
 
-        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new { name = "Renamed", description = "x" }, Ct);
+        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new { name = "Renamed", description = "x", hosts = Host }, Ct);
 
         Assert.Equal("OpenAIKey", (await response.Content.ReadFromJsonAsync<ApiKeyDto>(Ct))!.Name);
     }
@@ -203,7 +205,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     {
         var key = await CreateAsync("OpenAIKey", null, Secret);
 
-        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(null, value), Ct);
+        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(null, value, Host), Ct);
 
         await ProjectApiTests.AssertProblemAsync(response, "value");
         Assert.Equal(Secret, await StoredValueAsync(key.Id));
@@ -212,7 +214,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     [Fact]
     public async Task Update_Missing_Is404()
     {
-        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{Guid.NewGuid()}", new ApiKeyUpdateDto(null, null), Ct);
+        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{Guid.NewGuid()}", new ApiKeyUpdateDto(null, null, Host), Ct);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -259,7 +261,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     public async Task Changes_AreAuditedByNameOnly()
     {
         var key = await CreateAsync("OpenAIKey", null, Secret);
-        await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(null, Secret + "2"), Ct);
+        await _client.PutAsJsonAsync($"api/v1/api-keys/{key.Id}", new ApiKeyUpdateDto(null, Secret + "2", Host), Ct);
 
         await using var scope = _factory.Services.CreateAsyncScope();
         var entries = await scope.ServiceProvider.GetRequiredService<FlowchemyDbContext>().AuditEvents
@@ -274,12 +276,12 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     public async Task Value_NeverLeavesTheServer()
     {
         var bodies = new List<string>();
-        var created = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", "Production", Secret), Ct);
+        var created = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", "Production", Secret, Host), Ct);
         bodies.Add(await created.Content.ReadAsStringAsync(Ct));
         var id = (await created.Content.ReadFromJsonAsync<ApiKeyDto>(Ct))!.Id;
-        var replaced = await _client.PutAsJsonAsync($"api/v1/api-keys/{id}", new ApiKeyUpdateDto("Production", Secret + "-2"), Ct);
+        var replaced = await _client.PutAsJsonAsync($"api/v1/api-keys/{id}", new ApiKeyUpdateDto("Production", Secret + "-2", Host), Ct);
         bodies.Add(await replaced.Content.ReadAsStringAsync(Ct));
-        var refused = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("openaikey", null, Secret + "-3"), Ct);
+        var refused = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("openaikey", null, Secret + "-3", Host), Ct);
         bodies.Add(await refused.Content.ReadAsStringAsync(Ct));
         foreach (var path in new[] { "api/v1/api-keys", $"api/v1/api-keys?search={Secret[..8]}", $"api/v1/api-keys/{id}", $"api/v1/api-keys/{id}/usage" })
         {
@@ -374,19 +376,34 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Update_EmptyHostsAndNoLimits_ClearsThem()
+    public async Task Update_NoLimits_ClearsThemAndKeepsTheHosts()
     {
         var created = await (await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", null, Secret, "api.openai.com", 60, 1000), Ct)).Content.ReadFromJsonAsync<ApiKeyDto>(Ct);
 
-        var updated = await (await _client.PutAsJsonAsync($"api/v1/api-keys/{created!.Id}", new ApiKeyUpdateDto(null, null, " "), Ct)).Content.ReadFromJsonAsync<ApiKeyDto>(Ct);
+        var updated = await (await _client.PutAsJsonAsync($"api/v1/api-keys/{created!.Id}", new ApiKeyUpdateDto(null, null, "api.openai.com"), Ct)).Content.ReadFromJsonAsync<ApiKeyDto>(Ct);
 
-        Assert.Equal((null, null, null), (updated!.Hosts, updated.RequestsPerMinute, updated.RequestsPerMonth));
+        Assert.Equal(("api.openai.com", null, null), (updated!.Hosts, updated.RequestsPerMinute, updated.RequestsPerMonth));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public async Task Update_NoHosts_Is400AndKeepsThem(string? hosts)
+    {
+        var created = await (await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", null, Secret, "api.openai.com"), Ct)).Content.ReadFromJsonAsync<ApiKeyDto>(Ct);
+
+        var response = await _client.PutAsJsonAsync($"api/v1/api-keys/{created!.Id}", new ApiKeyUpdateDto(null, null, hosts), Ct);
+
+        await ProjectApiTests.AssertProblemAsync(response, "hosts");
+        Assert.Equal("api.openai.com", (await _client.GetFromJsonAsync<ApiKeyDto>($"api/v1/api-keys/{created.Id}", Ct))!.Hosts);
     }
 
     [Theory]
     [InlineData("api.*.com", null, null, "hosts")]
-    [InlineData(null, 0, null, "requestsPerMinute")]
-    [InlineData(null, null, -1, "requestsPerMonth")]
+    [InlineData(null, null, null, "hosts")]
+    [InlineData(" , ", null, null, "hosts")]
+    [InlineData("api.openai.com", 0, null, "requestsPerMinute")]
+    [InlineData("api.openai.com", null, -1, "requestsPerMonth")]
     public async Task Create_BadHostsOrLimits_Is400AtTheField(string? hosts, int? perMinute, int? perMonth, string field)
     {
         var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto("OpenAIKey", null, Secret, hosts, perMinute, perMonth), Ct);
@@ -396,7 +413,7 @@ public sealed class ApiKeyApiTests : IAsyncLifetime
 
     private async Task<ApiKeyDto> CreateAsync(string name, string? description, string value)
     {
-        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto(name, description, value), Ct);
+        var response = await _client.PostAsJsonAsync("api/v1/api-keys", new ApiKeyCreateDto(name, description, value, Host), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<ApiKeyDto>(Ct))!;
     }

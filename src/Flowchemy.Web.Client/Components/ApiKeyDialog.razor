@@ -41,8 +41,8 @@
             <MudSwitch T="bool" Value="MultiLine" ValueChanged="SetMultiLine" Color="Color.Primary" id="api-key-multiline">
                 Several lines, such as a PEM key (what you type shows)
             </MudSwitch>
-            <MudTextField @bind-Value="Hosts" Immediate="true" Label="Hosts (optional)" Lines="2" Sizing="InputSizing.Auto" MaxLines="6"
-                          HelperText="The only servers the key may go to, one per line, such as api.openai.com or *.example.com. Empty: any server."
+            <MudTextField @bind-Value="Hosts" Immediate="true" Label="Hosts" Required="true" Lines="2" Sizing="InputSizing.Auto" MaxLines="6"
+                          HelperText="The only servers the key may go to, one per line, such as api.openai.com or *.example.com. A key without hosts isn't sent anywhere."
                           Error="@(ProblemText("hosts") is not null)" ErrorText="@ProblemText("hosts")" autocomplete="off" spellcheck="false" id="api-key-hosts" />
             <div class="limits">
                 <MudNumericField T="int?" @bind-Value="RequestsPerMinute" Label="Uses a minute" Min="1" Clearable="true" HideSpinButtons="true"

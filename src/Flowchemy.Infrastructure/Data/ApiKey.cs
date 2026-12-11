@@ -48,7 +48,7 @@ public sealed class ApiKey : IWorkspaceOwned
 
     /// <summary>
     /// The hosts the key may go to, one per line, in lower case (R1.51, DEC-047): <c>api.openai.com</c>, or
-    /// <c>*.example.com</c> for every subdomain. A key without hosts may go anywhere.
+    /// <c>*.example.com</c> for every subdomain. A key without hosts (only keys saved before M6) goes nowhere until hosts are added.
     /// </summary>
     public string? Hosts { get; set; }
 

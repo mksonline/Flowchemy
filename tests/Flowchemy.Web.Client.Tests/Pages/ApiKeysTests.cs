@@ -43,6 +43,28 @@ public sealed class ApiKeysTests : ClientTestContext
     }
 
     [Fact]
+    public void Render_KeyWithoutHosts_WarnsThatRunsRefuseIt()
+    {
+        var key = Api.AddApiKey("OldKey");
+
+        var cut = RenderKeys();
+
+        Assert.Contains("runs refuse this key", cut.Find($"#unbound-{key.Id}").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_KeyWithHosts_HasNoWarning()
+    {
+        var key = Api.AddApiKey("OpenAIKey");
+        Api.ApiKeys[0] = key with { Hosts = "api.openai.com" };
+
+        var cut = RenderKeys();
+
+        Assert.Empty(cut.FindAll($"#unbound-{key.Id}"));
+        Assert.Contains("Only to api.openai.com", cut.Find(".bounds").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Render_ListPreference_ShowsARowPerKey()
     {
         Preferences.Initialize(PreferencesDto.Default with { ProjectView = ListView.List });

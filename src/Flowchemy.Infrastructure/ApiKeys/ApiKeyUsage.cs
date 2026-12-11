@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Flowchemy.Infrastructure.ApiKeys;
 
 /// <summary>
-/// Hands out API key values for runs (R1.51, DEC-047): only for a host the key is bound to, and within its limits per
+/// Hands out API key values for runs (R1.51, DEC-047): only for a host the key is bound to (a key without hosts goes
+/// nowhere), and within its limits per
 /// minute and per calendar month (UTC), counted in one conditional update so parallel runs can't go past a limit. Every
 /// refusal is audited with the key's name, the widget and the host, never the value.
 /// </summary>
@@ -30,6 +31,14 @@ public sealed class ApiKeyUsage(FlowchemyDbContext db, ApiKeyVault vault, AuditL
         }
 
         var hosts = ApiKeyHosts.Read(key.Hosts);
+        if (hosts.Count == 0)
+        {
+            await RefuseAsync(key, use, host, "no-hosts", cancellationToken).ConfigureAwait(false);
+            return ApiKeyUseResult.Refused(
+                $"the key {key.Name} isn't bound to any host, so Flowchemy doesn't know where it may go.",
+                $"Add the hosts the key may go to{(host is null ? string.Empty : $", such as {host},")} on the API Keys page.");
+        }
+
         if (!ApiKeyHosts.Allows(hosts, host))
         {
             await RefuseAsync(key, use, host, "host", cancellationToken).ConfigureAwait(false);

@@ -204,15 +204,15 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         var owner = await _factory.SignedInClientAsync("ada@flowchemy.test");
         var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
         var ct = TestContext.Current.CancellationToken;
-        var created = await owner.PostAsJsonAsync("api/v1/api-keys", new { name = "OpenAIKey", description = "Ada's", value = "sk-ada" }, ct);
+        var created = await owner.PostAsJsonAsync("api/v1/api-keys", new { name = "OpenAIKey", description = "Ada's", value = "sk-ada", hosts = "api.openai.com" }, ct);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
 
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/api-keys/{id}", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"api/v1/api-keys/{id}/usage", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"api/v1/api-keys/{id}", new { description = "Stolen", value = "sk-bob" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"api/v1/api-keys/{id}", new { description = "Stolen", value = "sk-bob", hosts = "api.openai.com" }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"api/v1/api-keys/{id}", ct)).StatusCode);
         Assert.Equal(0, (await other.GetFromJsonAsync<JsonElement>("api/v1/api-keys", ct)).GetProperty("total").GetInt32());
-        Assert.Equal(HttpStatusCode.Created, (await other.PostAsJsonAsync("api/v1/api-keys", new { name = "OpenAIKey", value = "sk-bob" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await other.PostAsJsonAsync("api/v1/api-keys", new { name = "OpenAIKey", value = "sk-bob", hosts = "api.openai.com" }, ct)).StatusCode);
         var mine = await owner.GetFromJsonAsync<JsonElement>($"api/v1/api-keys/{id}", ct);
         Assert.Equal("Ada's", mine.GetProperty("description").GetString());
         await using var scope = _factory.Services.CreateAsyncScope();
@@ -226,7 +226,7 @@ public sealed class ApiSecurityTests : IAsyncLifetime
         var owner = await _factory.SignedInClientAsync("ada@flowchemy.test");
         var other = await _factory.SignedInClientAsync("bob@flowchemy.test");
         var ct = TestContext.Current.CancellationToken;
-        var created = await owner.PostAsJsonAsync("api/v1/api-keys", new { name = "OpenAIKey", value = "sk-ada" }, ct);
+        var created = await owner.PostAsJsonAsync("api/v1/api-keys", new { name = "OpenAIKey", value = "sk-ada", hosts = "api.openai.com" }, ct);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
         var bobsProject = await FlowchemyAppFactory.CreateProjectAsync(other, "Bob's project");
         await _factory.SetWorkflowDocumentAsync(bobsProject, "{\"nodes\":[{\"properties\":{\"key\":\"$api:OpenAIKey\"}}]}");
@@ -244,12 +244,12 @@ public sealed class ApiSecurityTests : IAsyncLifetime
     {
         var client = await _factory.SignedInClientAsync("ada@flowchemy.test");
         var ct = TestContext.Current.CancellationToken;
-        var created = await client.PostAsJsonAsync("api/v1/api-keys", new { name = "OpenAIKey", description = "Original", value = "sk-ada" }, ct);
+        var created = await client.PostAsJsonAsync("api/v1/api-keys", new { name = "OpenAIKey", description = "Original", value = "sk-ada", hosts = "api.openai.com" }, ct);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
         client.DefaultRequestHeaders.Remove(FlowchemyAppFactory.AntiforgeryHeader);
         using var request = new HttpRequestMessage(new HttpMethod(method), string.Format(System.Globalization.CultureInfo.InvariantCulture, path, id))
         {
-            Content = JsonContent.Create(new { name = "Forged", description = "Forged", value = "sk-forged" }),
+            Content = JsonContent.Create(new { name = "Forged", description = "Forged", value = "sk-forged", hosts = "api.openai.com" }),
         };
 
         var response = await client.SendAsync(request, ct);

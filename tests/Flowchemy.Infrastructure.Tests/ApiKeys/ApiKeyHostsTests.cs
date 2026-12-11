@@ -68,7 +68,7 @@ public sealed class ApiKeyHostsTests
     [Theory]
     [InlineData("anything.com")]
     [InlineData(null)]
-    public void Allows_UnboundKey_Anywhere(string? host) => Assert.True(ApiKeyHosts.Allows([], host));
+    public void Allows_KeyWithoutHosts_Nowhere(string? host) => Assert.False(ApiKeyHosts.Allows([], host)); // the owner, 2026-12-11
 
     [Fact]
     public void ReadWrite_Hosts_RoundTrip()
