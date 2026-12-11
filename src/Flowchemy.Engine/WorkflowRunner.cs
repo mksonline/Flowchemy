@@ -283,7 +283,10 @@ public sealed class WorkflowRunner
             }
             catch (WidgetException exception)
             {
-                return Failed(widget, exception.Message, exception.Recommendation);
+                return Failed(
+                    widget,
+                    SecretRedactor.Redact(exception.Message, references.Secrets),
+                    exception.Recommendation is null ? null : SecretRedactor.Redact(exception.Recommendation, references.Secrets));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -299,16 +302,14 @@ public sealed class WorkflowRunner
                         ? "Try again, or allow more time per widget in the project's Configuration."
                         : "Try again. If it keeps happening, ask whoever runs this Flowchemy server to raise Flowchemy:Limits:WidgetTimeoutSeconds.");
             }
+            finally
+            {
+                // A key the step was given never travels on: not downstream (also after a failure, for inputs that
+                // continue), not in results, not in previews.
+                RedactOutputs(widget, outputs, references.Secrets);
+            }
 
             published = context.Published;
-            if (references.Secrets.Count > 0)
-            {
-                // A key the step was given never travels on: not downstream, not in results, not in previews.
-                foreach (var port in widget.Descriptor.Outputs.Where(port => outputs.TryGetValue((widget.Id, port.Id), out var value) && value is string))
-                {
-                    outputs[(widget.Id, port.Id)] = SecretRedactor.Redact((string)outputs[(widget.Id, port.Id)], references.Secrets);
-                }
-            }
 
             if (!fill.UsesKeys)
             {
@@ -372,6 +373,22 @@ public sealed class WorkflowRunner
         var elapsed = (long)_time.GetElapsedTime(started).TotalMilliseconds;
         EngineLog.RunCompleted(_logger, runId, status, elapsed);
         return new RunCompleted(status, issues, elapsed);
+    }
+
+    private static void RedactOutputs(AnalyzedWidget widget, Dictionary<(string WidgetId, string PortId), object> outputs, IReadOnlyCollection<string> secrets)
+    {
+        if (secrets.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var port in widget.Descriptor.Outputs)
+        {
+            if (outputs.TryGetValue((widget.Id, port.Id), out var value) && value is string text)
+            {
+                outputs[(widget.Id, port.Id)] = SecretRedactor.Redact(text, secrets);
+            }
+        }
     }
 
     private static WidgetOutcome Failed(AnalyzedWidget widget, string message, string? recommendation) =>

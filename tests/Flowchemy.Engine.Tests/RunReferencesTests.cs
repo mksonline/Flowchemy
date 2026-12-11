@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Flowchemy.Core.Model;
 using Flowchemy.Core.Runs;
 using Flowchemy.Core.Validation;
 using Microsoft.Extensions.DependencyInjection;
@@ -90,6 +91,63 @@ public sealed class RunReferencesTests
         Assert.DoesNotContain(KeyValue, described, StringComparison.Ordinal);
         Assert.Contains("|Bearer [redacted]|", described, StringComparison.Ordinal);
         Assert.Equal(RunStatus.Succeeded, events.OfType<RunCompleted>().Single().Status);
+    }
+
+    [Theory]
+    [InlineData("http://api.example.com/v1/chat")]
+    [InlineData("http://203.0.113.7/v1")]
+    public async Task RunAsync_ApiKeyOverPlainHttpToAPublicHost_FailsWithoutAskingForTheKey(string url)
+    {
+        var references = new FakeReferences { Keys = { ["OpenAI"] = KeyValue } };
+        var workflow = Workflow([Node("c", "test.call", new JsonObject { ["url"] = url, ["token"] = "Bearer $api:OpenAI" })]);
+
+        var events = await Harness(references).RunAsync(workflow, Token);
+
+        Assert.Empty(references.Uses);
+        Assert.Equal(IssueCodes.ApiKeyRefused, Assert.Single(events.OfType<IssueRaised>()).Issue.Code);
+        Assert.Contains("plain http", Assert.Single(events.OfType<WidgetFailed>()).Message, StringComparison.Ordinal);
+        Assert.Equal(RunStatus.Failed, events.OfType<RunCompleted>().Single().Status);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:11434/api")]
+    [InlineData("http://127.0.0.1:8080")]
+    [InlineData("http://[::1]:8080")]
+    [InlineData("http://192.168.1.20/v1")]
+    [InlineData("http://10.0.0.5/v1")]
+    [InlineData("http://172.20.0.2/v1")]
+    public async Task RunAsync_ApiKeyOverPlainHttpToALocalHost_FillsIt(string url)
+    {
+        var references = new FakeReferences { Keys = { ["Local"] = KeyValue } };
+        var workflow = Workflow([Node("c", "test.call", new JsonObject { ["url"] = url, ["token"] = "Bearer $api:Local" })]);
+
+        var events = await Harness(references).RunAsync(workflow, Token);
+
+        Assert.Single(references.Uses);
+        Assert.Equal(RunStatus.Succeeded, events.OfType<RunCompleted>().Single().Status);
+    }
+
+    [Fact]
+    public async Task RunAsync_WidgetFailsWithItsKey_RedactsTheMessageAndTheOutputItLeft()
+    {
+        var references = new FakeReferences { Keys = { ["OpenAI"] = KeyValue } };
+        var workflow = Workflow(
+            [
+                Node("l", "test.leaky", new JsonObject { ["token"] = "$api:OpenAI" }),
+                Node("j", "test.join").WithInput("parts", ifSourceFails: SourceFailure.Continue),
+                Node("s", "test.sink"),
+            ],
+            ("l.text", "j.parts"), ("j.text", "s.text"));
+
+        var events = await Harness(references).RunAsync(workflow, Token);
+
+        var described = string.Join("\n", events.Select(EngineHarness.Describe));
+        Assert.DoesNotContain(KeyValue, described, StringComparison.Ordinal);
+        var failed = Assert.Single(events.OfType<WidgetFailed>());
+        Assert.Equal("The server refused [redacted].", failed.Message);
+        Assert.Equal("Check [redacted].", failed.Recommendation);
+        Assert.All(events.OfType<WidgetSucceeded>(), step => Assert.DoesNotContain(
+            KeyValue, string.Join("|", step.Inputs.Select(port => port.Text).Concat(step.Outputs.Select(port => port.Text))), StringComparison.Ordinal));
     }
 
     [Fact]

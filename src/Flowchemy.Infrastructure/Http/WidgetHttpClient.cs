@@ -8,7 +8,8 @@ namespace Flowchemy.Infrastructure.Http;
 
 /// <summary>
 /// The HTTP service widgets get (<see cref="IWidgetHttp"/>, R1.57): requests go through the outbound request guard's
-/// client, header values with a line break are refused (so a key with CR/LF can't split a header), and the response is
+/// client, header values with a line break are refused (so a key with CR/LF can't split a header), headers the connection
+/// owns are refused (<c>Host</c> would send the request, and a key bound to the address's host, to another server), and the response is
 /// read up to <see cref="MaxResponseCharacters"/>.
 /// </summary>
 public sealed class WidgetHttpClient(IHttpClientFactory httpClients, OutboundRequestGuard guard) : IWidgetHttp
@@ -17,6 +18,11 @@ public sealed class WidgetHttpClient(IHttpClientFactory httpClients, OutboundReq
     public const int MaxResponseCharacters = 1_000_000;
 
     private static readonly HashSet<string> Methods = new(StringComparer.Ordinal) { "GET", "POST", "PUT", "PATCH", "DELETE" };
+
+    private static readonly HashSet<string> ReservedHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Host", "Connection", "Keep-Alive", "Transfer-Encoding", "TE", "Trailer", "Upgrade", "Expect",
+    };
 
     /// <inheritdoc/>
     public async Task<WidgetHttpResponse> SendAsync(WidgetHttpRequest request, CancellationToken cancellationToken)
@@ -38,6 +44,13 @@ public sealed class WidgetHttpClient(IHttpClientFactory httpClients, OutboundReq
             if (value.AsSpan().IndexOfAny('\r', '\n') >= 0 || name.AsSpan().IndexOfAny('\r', '\n') >= 0)
             {
                 throw new WidgetException($"The header {Safe(name)} has a line break, which a header can't hold.", "Remove the line break; if it comes from an API key, replace the key's value.");
+            }
+
+            if (IsReserved(name))
+            {
+                throw new WidgetException(
+                    $"{Safe(name)} can't be set by a widget: the connection sets it.",
+                    "Remove the header; to call another server, change the address instead.");
             }
 
             if (!message.Headers.TryAddWithoutValidation(name, value))
@@ -88,6 +101,11 @@ public sealed class WidgetHttpClient(IHttpClientFactory httpClients, OutboundReq
                 $"The response is longer than {MaxResponseCharacters:N0} characters.", "Ask the server for less, for example with paging or a filter.")
             : new string(buffer, 0, read);
     }
+
+    // Host would move TLS (SNI and the certificate check) and routing to another server while the guard and the key's
+    // host binding checked the address's host; the others belong to the connection, not to the request.
+    private static bool IsReserved(string name) =>
+        ReservedHeaders.Contains(name.Trim()) || name.TrimStart().StartsWith("Proxy-", StringComparison.OrdinalIgnoreCase);
 
     private static string Safe(string text) => text.Length > 40 ? text[..40] + "…" : text.ReplaceLineEndings(" ");
 }

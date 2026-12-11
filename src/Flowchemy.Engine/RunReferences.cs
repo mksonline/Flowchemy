@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -128,6 +130,15 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         var withKeys = (JsonObject)filled.DeepClone();
         foreach (var property in keyed)
         {
+            if (PlainHttpTarget(withKeys, property) is { } insecure)
+            {
+                return new FillResult(null, null, true, Fail(
+                    widget,
+                    IssueCodes.ApiKeyRefused,
+                    $"\"{property.Label}\" would send an API key over plain http to {insecure}, where anyone on the way could read it.",
+                    "Use an https address; plain http is allowed only for this computer or a private network address."));
+            }
+
             var host = TargetHost(withKeys, property);
             var text = withKeys[property.Id]!.GetValue<string>();
             var result = new StringBuilder();
@@ -312,6 +323,48 @@ internal sealed class RunReferences(IWorkspaceReferences? workspace, IReadOnlyLi
         && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)
             ? url.IdnHost.ToLowerInvariant()
             : null;
+
+    /// <summary>The target's host when it is a plain http address outside this computer and the private networks.</summary>
+    private static string? PlainHttpTarget(JsonObject properties, PropertyDescriptor property)
+    {
+        if (property.TargetHostProperty is not { } target
+            || properties[target] is not JsonValue value
+            || value.GetValueKind() != JsonValueKind.String
+            || !Uri.TryCreate(value.GetValue<string>().Trim(), UriKind.Absolute, out var url)
+            || url.Scheme != Uri.UriSchemeHttp)
+        {
+            return null;
+        }
+
+        var host = url.IdnHost.ToLowerInvariant().TrimEnd('.');
+        if (host == "localhost" || host.EndsWith(".localhost", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return IPAddress.TryParse(host.Trim('[', ']'), out var address) && IsLocal(address) ? null : host;
+    }
+
+    private static bool IsLocal(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(address))
+        {
+            return true;
+        }
+
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            return (address.GetAddressBytes()[0] & 0xFE) == 0xFC; // unique local fc00::/7
+        }
+
+        var bytes = address.GetAddressBytes();
+        return bytes[0] == 10 || (bytes[0] == 172 && (bytes[1] & 0xF0) == 16) || (bytes[0] == 192 && bytes[1] == 168);
+    }
 
     private static Failure Fail(AnalyzedWidget widget, string code, string message, string? recommendation) =>
         new(code, $"{widget.Label}: {message}", recommendation);

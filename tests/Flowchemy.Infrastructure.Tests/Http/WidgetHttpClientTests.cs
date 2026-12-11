@@ -52,6 +52,30 @@ public sealed class WidgetHttpClientTests
         Assert.Null(handler.Request);
     }
 
+    [Theory]
+    [InlineData("Host")]
+    [InlineData("host")]
+    [InlineData(" HOST ")]
+    [InlineData("Transfer-Encoding")]
+    [InlineData("Connection")]
+    [InlineData("Proxy-Authorization")]
+    public async Task SendAsync_ConnectionHeader_IsRefusedBeforeSending(string name)
+    {
+        var handler = new RecordingHandler(new HttpResponseMessage(HttpStatusCode.OK));
+
+        var exception = await Assert.ThrowsAsync<WidgetException>(() => Client(handler).SendAsync(
+            new WidgetHttpRequest
+            {
+                Url = new Uri("https://api.example.com"),
+                Headers = new Dictionary<string, string> { ["Authorization"] = "Bearer secret-value", [name] = "attacker.example" },
+            },
+            Token));
+
+        Assert.Contains("can't be set by a widget", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-value", exception.Message, StringComparison.Ordinal);
+        Assert.Null(handler.Request);
+    }
+
     [Fact]
     public async Task SendAsync_HeaderNameWithALineBreak_IsRefused()
     {
